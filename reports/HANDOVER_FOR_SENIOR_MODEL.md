@@ -445,3 +445,19 @@ PYTHONPATH=src .venv/Scripts/python.exe scripts/dashboard.py --now 2026-12-29T05
   Lookahead нет (стоп до бара, удар по low/high закрытого бара, цена не лучше стопа). Для live требуется реальная стоп-заявка до начала бара.
 - Настройки add_confirm_timeout_min / add_max_distance_atr перенесены в ядро (при None — прежнее поведение).
 - Тесты: 194 passed; ruff clean; mypy clean (103). Отчёты: PHASE6A2_*, PHASE6A2_1_FINAL_ACCEPTANCE.md. Phase 6A.2 принята.
+
+---
+
+## 0.9 PHASE 6A.3 — LIVE TRADING INTEGRATION (PARTIAL)
+
+- LiveLoop (`src/hats/app/live_loop.py`) использует ядро (entry/add/exit_on_stop/stop_after_add/trail_stop), ledger — единственный источник денег;
+  отдельно ведутся OrderTracker (CREATED…FILLED/CANCELLED/REJECTED/UNKNOWN), защитный стоп lifecycle, якоря риска, GO и reconcile-флаг.
+- LiveExecutionAdapter: стабильные client_order_id, ack != фил, UNKNOWN при таймауте (повтор запрещён, разрешение через sync по 2 листингам),
+  частичные исполнения, отмена после частичного, отклонение; LIVE требует HATS_LIVE_CONFIRM=YES (иначе LiveTradingDisabled).
+- Режимы: LIVE_SHADOW (решения, 0 заявок), SANDBOX (mock venue), LIVE (заблокирован). Реальные заявки не отправлялись.
+- 3-way parity (1200 баров M5, ГО 2172): 102/102/102 филов идентичны, financials_identical = true, shadow 0 заявок.
+- Fault injection: 23 теста; всего 217 passed; ruff clean; mypy clean (107).
+- Ограничения (PARTIAL): T-Invest sandbox не использовался; биржевые стоп-заявки не подтверждены (стоп loop-managed);
+  нет fills API T-Invest (LIVE закрыт); вариационная маржа/клиринг не моделируются.
+
+Следующий шаг — Phase 6A.4 (политика RESTRICTED/HALT и доработка риск-гейтов).

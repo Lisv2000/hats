@@ -1,0 +1,69 @@
+{
+  "bars": 1141,
+  "period": [
+    "2026-12-22 15:05:00+00:00",
+    "2026-12-29 07:25:00+00:00"
+  ],
+  "config": {
+    "entry_score": 65.0,
+    "exit_score": 75.0,
+    "confirm_score": 75.0,
+    "risk_pct": 1.0,
+    "max_quantity": 20,
+    "stop_atr": 1.5,
+    "trail_atr": 2.0,
+    "commission_rate": "0.00025",
+    "slippage_ticks": 0,
+    "cooldown_minutes": 60.0,
+    "go_per_contract": "2172.0"
+  },
+  "fills": {
+    "backtest": 102,
+    "paper": 102,
+    "live_sandbox": 102,
+    "live_shadow": 0
+  },
+  "parity": {
+    "backtest_vs_live_fills_identical": true,
+    "paper_vs_live_fills_identical": true,
+    "backtest_vs_paper_fills_identical": true,
+    "financials_identical": true,
+    "financials": {
+      "backtest": {
+        "qty": "-20",
+        "realized": "-1596.82831213081792500",
+        "unrealized": "350.00",
+        "fees": "6120.97",
+        "funding": "0",
+        "cash": "392282.20168786918207500",
+        "equity": "392632.20168786918207500",
+        "used_margin": "43440.0",
+        "free_margin": "349192.20168786918207500"
+      },
+      "paper": {
+        "qty": "-20",
+        "realized": "-1596.82831213081792500",
+        "unrealized": "350.00",
+        "fees": "6120.97",
+        "funding": "0",
+        "cash": "392282.20168786918207500",
+        "equity": "392632.20168786918207500",
+        "used_margin": "43440.0",
+        "free_margin": "349192.20168786918207500"
+      },
+      "live": {
+        "qty": "-20",
+        "realized": "-1596.82831213081792500",
+        "unrealized": "350.00",
+        "fees": "6120.97",
+        "funding": "0",
+        "cash": "392282.20168786918207500",
+        "equity": "392632.20168786918207500",
+        "used_margin": "43440.0",
+        "free_margin": "349192.20168786918207500"
+      }
+    },
+    "live_shadow_sent_no_orders": true,
+    "cumulative_fees_live_last": "6120.97"
+  }
+}

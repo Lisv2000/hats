@@ -206,3 +206,16 @@
 - Первопричина расхождения 107.75 ₽ — агрегация в отчёте (end_of_data фил бэктеста), исправлено разделением величин.
 - Тесты: 194 passed (21 в test_phase6a2_paper_integration.py), ruff clean, mypy clean (103 файла).
 - Отчёты: PHASE6A2_PAPER_INTEGRATION.md, PHASE6A2_PARITY_RESULTS.json, PHASE6A2_RISK_STATE_AUDIT.md, PHASE6A2_1_FINAL_ACCEPTANCE.md.
+
+## 0.17.0 — Phase 6A.3: Live trading integration (PARTIAL: mock venue verified, T-Invest sandbox not run)
+- `src/hats/execution/order_state.py`: OrderState (CREATED/SUBMITTING/ACKNOWLEDGED/PARTIALLY_FILLED/FILLED/CANCEL_PENDING/CANCELLED/REJECTED/UNKNOWN),
+  OrderTracker: валидация переходов, идемпотентные филы, revert_cancel, сериализация.
+- `src/hats/execution/live_adapter.py`: LiveExecutionAdapter (stable client_order_id, ack != fill, UNKNOWN по таймауту без ретрая,
+  sync, cancel, частичные филы), ExecutionMode (LIVE_SHADOW/SANDBOX/LIVE), fail-closed LIVE-гейт (HATS_LIVE_CONFIRM).
+- `src/hats/app/live_loop.py`: LiveLoop на Unified Trading Core (без своей торговой логики), защитный стоп lifecycle,
+  гейты ГО/свежести/unresolved/reconcile, атомарный persist schema 3, tick-stop.
+- `scripts/phase6a3_check.py`: 3-way parity Backtest/Paper/Live(SANDBOX): 102/102/102 филов идентичны, финансы совпадают,
+  LIVE_SHADOW отправил 0 заявок.
+- `tests/test_phase6a3_live_integration.py`: 23 теста (order state machine + fault injection).
+- pytest 217 passed; ruff clean; mypy clean (107 файлов).
+- Ограничения: T-Invest sandbox не проверялся, биржевые стоп-заявки не подтверждены, fills API T-Invest отсутствует.
