@@ -150,7 +150,7 @@ def run_paper_contour(bars: list[Candle]) -> list[dict[str, Any]]:
     broker = PaperBroker(store, clock, {"IMOEXF": INSTRUMENT}, market_data=market, slippage_ticks=0)
     loop = PaperLoop(cfg=tight_cfg(), broker=broker, store=store, clock=clock,
                      settings=LoopSettings(starting_equity=Decimal("400000"), max_quantity=40,
-                                           cooldown_minutes=0, bars_window=60, min_bars=3),
+                                           cooldown_minutes=0, bars_window=60, min_bars=1),
                      signal_fn=_sig_time, m15_score_fn=lambda _df: (0.0, 0.0), state_path=tmp / "st.json")
     states: list[dict[str, Any]] = []
     _drive(states, loop, bars, broker, clock)
@@ -167,7 +167,7 @@ def run_live_contour(bars: list[Candle]) -> list[dict[str, Any]]:
     loop = LiveLoop(cfg=tight_cfg(), broker=broker, clock=clock, store=store,
                     settings=LiveSettings(mode="SANDBOX", starting_equity=Decimal("400000"), max_quantity=40,
                                           cooldown_minutes=0, tick_stop=False, max_data_age_min=1e9,
-                                          max_go_age_min=1e9, max_account_age_min=1e9, bars_window=60, min_bars=3),
+                                          max_go_age_min=1e9, max_account_age_min=1e9, bars_window=60, min_bars=1),
                     signal_fn=_sig_time, m15_score_fn=lambda _df: (0.0, 0.0), state_path=tmp / "st.json")
     states: list[dict[str, Any]] = []
     _drive(states, loop, bars, broker, clock)
@@ -224,7 +224,7 @@ def test_forbidden_entries_are_not_executed_in_loops() -> None:
 
     loop = PaperLoop(cfg=tight_cfg(), broker=broker, store=store, clock=clock,
                      settings=LoopSettings(starting_equity=Decimal("400000"), max_quantity=40, cooldown_minutes=0,
-                                           bars_window=60, min_bars=3),
+                                           bars_window=60, min_bars=1),
                      signal_fn=_sig_time, m15_score_fn=lambda _df: (0.0, 0.0), state_path=tmp / "st.json")
     blocked_cycles = 0
     fills_before = 0
@@ -290,12 +290,13 @@ def test_attempt_budgets_epoch_lifetime_period() -> None:
 
 
 def test_recovery_completion_requires_evidence_not_only_time() -> None:
-    pol = RiskPolicy(max_daily_loss_pct=100.0, max_weekly_loss_pct=100.0)
+    pol = RiskPolicy()
     m = RiskStateMachine(pol)
     m.evaluate(equity=Decimal("100000"), ts=T0)
     m.evaluate(equity=Decimal("97500"), ts=T0 + timedelta(minutes=1))
     m.restricted_since = T0 - timedelta(hours=2)
     assert m.request_recovery(T0, conditions_ok=True) is RiskState.RECOVERY
+    m.day_start = m.equity
     assert m.evaluate(equity=Decimal("97500"), ts=T0 + timedelta(hours=2)) is RiskState.RECOVERY
     assert m.evaluate(equity=Decimal("98000"), ts=T0 + timedelta(hours=2, minutes=1)) is RiskState.NORMAL
     # operational completion is a separate, operator-driven path
@@ -304,6 +305,7 @@ def test_recovery_completion_requires_evidence_not_only_time() -> None:
     m2.evaluate(equity=Decimal("97500"), ts=T0 + timedelta(minutes=1))
     m2.restricted_since = T0 - timedelta(hours=2)
     m2.request_recovery(T0, conditions_ok=True)
+    m2.day_start = m2.equity
     assert m2.complete_operational_recovery(T0, approved=False) is RiskState.RECOVERY
     assert m2.complete_operational_recovery(T0, approved=True) is RiskState.NORMAL
 
@@ -368,7 +370,8 @@ async def test_live_loop_restrictions_are_in_the_risk_machine() -> None:
     loop = LiveLoop(cfg=tight_cfg(), broker=broker, clock=clock, store=store,
                     settings=LiveSettings(mode="SANDBOX", starting_equity=Decimal("400000"), max_quantity=40,
                                           cooldown_minutes=0, tick_stop=False, max_data_age_min=15.0,
-                                          max_go_age_min=1e9, max_account_age_min=1e9),
+                                          max_go_age_min=1e9, max_account_age_min=1e9, bars_window=60,
+                                          min_bars=1),
                     signal_fn=_sig_time, m15_score_fn=lambda _df: (0.0, 0.0), state_path=tmp / "st.json")
     broker.set_price("IMOEXF", Decimal(str(bars[2].close)))
     r = await loop.run_once()

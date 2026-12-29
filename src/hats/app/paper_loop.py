@@ -438,26 +438,22 @@ class PaperLoop:
         bar_low = Decimal(str(bar.low))
         control = self._control.read() if self._control is not None else ControlState()
 
-        # risk equity is valued at the protective stop level when the close is beyond it (no phantom loss)
-        risk_px = last_close
-        _stop = self._state.get("stop")
-        if self._ledger.qty != 0 and _stop:
-            _sv = Decimal(str(_stop))
-            if (self._ledger.qty > 0 and last_close < _sv) or (self._ledger.qty < 0 and last_close > _sv):
-                risk_px = _sv
-        equity = self._ledger.equity(risk_px)
+        equity = self._ledger.equity(last_close)
         self._store.add_equity(now, equity, "paper_loop")
-        self._refresh_anchors(now, equity)
         emergency = control.emergency_close or self._kill.tripped
-        risk_state = self._risk.evaluate(equity=equity, peak=Decimal(str(st["peak_equity"])),
-                                         day_start=Decimal(str(st["day_start_equity"])),
-                                         week_start=Decimal(str(st["week_start_equity"])), emergency=emergency,
-                                         ts=now)
-        if risk_state is RiskState.EMERGENCY and not emergency:
-            # the operator has reset the kill switch / emergency flag: explicit manual release
-            risk_state = self._risk.clear_emergency(now, approved=True)
-        if risk_state in (RiskState.RESTRICTED, RiskState.HALT) and not emergency:
-            risk_state = self._risk.request_recovery(now, conditions_ok=not bool(st.get("reconcile_required")))
+
+        def _apply_risk(eq_now: Decimal) -> RiskState:
+            """Evaluate risk on ACTUAL market equity (never on an assumed stop price)."""
+            self._refresh_anchors(now, eq_now)
+            st_r = self._risk.evaluate(equity=eq_now, peak=Decimal(str(st["peak_equity"])),
+                                       day_start=Decimal(str(st["day_start_equity"])),
+                                       week_start=Decimal(str(st["week_start_equity"])), emergency=emergency, ts=now)
+            if st_r is RiskState.EMERGENCY and not emergency:
+                st_r = self._risk.clear_emergency(now, approved=True)
+            if st_r in (RiskState.RESTRICTED, RiskState.HALT) and not emergency:
+                st_r = self._risk.request_recovery(now, conditions_ok=not bool(st.get("reconcile_required")))
+            return st_r
+
         qty = int(self._ledger.qty)
 
         if qty != 0 and (control.emergency_close or control.state == "STOP" or self._kill.tripped):
@@ -466,6 +462,7 @@ class PaperLoop:
             dec = Decision(Action.EXIT, side=side, qty=abs(qty), reason=reason)
             fill = await self._execute(dec, None, now)
             self._reset_position(now)
+            _apply_risk(self._ledger.equity(last_close))
             self._persist()
             return {"action": "emergency_exit", "side": side, "qty": abs(qty), "price": str(fill.price),
                     "reason": reason}
@@ -487,6 +484,7 @@ class PaperLoop:
                 if dec.action is Action.EXIT:
                     fill = await self._execute(dec, px, now)
                     self._reset_position(now)
+                    _apply_risk(self._ledger.equity(last_close))
                     self._persist()
                     return {"action": "exit_stop", "side": side, "price": str(fill.price), "qty": abs(qty),
                             "reason": "gap" if gap else "stop"}
@@ -502,6 +500,7 @@ class PaperLoop:
                     dec = Decision(Action.EXIT, side=side, qty=abs(qty), reason="opposite")
                     fill = await self._execute(dec, None, now)
                     self._reset_position(now)
+                    _apply_risk(self._ledger.equity(last_close))
                     self._persist()
                     return {"action": "exit_opposite", "side": side, "qty": abs(qty), "price": str(fill.price),
                             "score_m15": round(opp_score, 1)}
@@ -529,11 +528,13 @@ class PaperLoop:
                             "profit_pct": round(float(profit), 3)}
 
             st["stop"] = str(stop)
+            risk_state = _apply_risk(self._ledger.equity(last_close))
             self._persist()
             return {"action": "hold", "side": side, "qty": abs(qty), "stop": str(stop), "equity": str(equity),
                     "risk_state": risk_state.value}
 
         # --- flat: risk gates -> cooldown -> entry
+        risk_state = _apply_risk(self._ledger.equity(last_close))
         if not self._risk.allows_entry():
             self._persist()
             return {"action": "blocked", "reason": f"risk_state={self._risk.state.value}"}
