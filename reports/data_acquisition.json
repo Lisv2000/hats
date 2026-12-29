@@ -1,0 +1,77 @@
+{
+  "fetched_at": "2026-12-29T09:30:36.783675+00:00",
+  "results": [
+    {
+      "symbol": "MIX",
+      "status": "NOT_FOUND_BY_TICKER"
+    },
+    {
+      "symbol": "IMOEXDIV",
+      "status": "NOT_FOUND_BY_TICKER"
+    },
+    {
+      "symbol": "SBER",
+      "figi": "BBG004730N88",
+      "timeframes": {
+        "5m": {
+          "rows": 87485,
+          "first": "2025-11-24T09:30:00+00:00",
+          "last": "2026-12-29T09:25:00+00:00",
+          "path": "SBER_5m.parquet"
+        }
+      },
+      "status": "OK"
+    },
+    {
+      "symbol": "GAZP",
+      "figi": "BBG004730RP0",
+      "timeframes": {
+        "5m": {
+          "rows": 85992,
+          "first": "2025-11-24T09:30:00+00:00",
+          "last": "2026-12-29T09:30:00+00:00",
+          "path": "GAZP_5m.parquet"
+        }
+      },
+      "status": "OK"
+    },
+    {
+      "symbol": "LKOH",
+      "figi": "BBG004731032",
+      "timeframes": {
+        "5m": {
+          "rows": 85110,
+          "first": "2025-11-24T09:30:00+00:00",
+          "last": "2026-12-29T09:30:00+00:00",
+          "path": "LKOH_5m.parquet"
+        }
+      },
+      "status": "OK"
+    },
+    {
+      "symbol": "SI",
+      "status": "NOT_FOUND_BY_TICKER"
+    },
+    {
+      "symbol": "CNY",
+      "status": "NOT_FOUND_BY_TICKER"
+    },
+    {
+      "symbol": "BR",
+      "figi": "BBG000PPFKQ7",
+      "timeframes": {
+        "5m": {
+          "rows": 9600,
+          "first": "2026-07-02T13:30:00+00:00",
+          "last": "2026-12-28T22:05:00+00:00",
+          "path": "BR_5m.parquet"
+        }
+      },
+      "status": "OK"
+    },
+    {
+      "symbol": "RTS",
+      "status": "NOT_FOUND_BY_TICKER"
+    }
+  ]
+}

@@ -165,6 +165,13 @@
 - Не унифицировано: цена входа PAPER (close сигнального бара) vs BACKTEST (open i+1), трейлинг (close vs high/low), масштабирование (100% vs 50/50).
 - Итог: NO EDGE FOUND. Тесты: 151 passed; ruff clean; mypy strict clean (96 файлов).
 
+## Phase 5 — data acquisition & cross-market (0.15.0)
+- Git + MANIFEST.json; загружены IMOEX (M5 87 985 / M15 29 953 / H1 7 921), SBER/GAZP/LKOH (~85–87k M5), BR (9 600).
+- Cross-market sync (as-of, без future join) + тесты; H14/H15 — 28 тестов, 0 положительных net EV → NO EDGE FOUND.
+- H19 не тестировался (данные появились в конце сессии); MarketDataStream — NOT CONNECTED.
+- Не реализовано: TradeDecisionEngine/PortfolioLedger, golden replay, унификация входа/трейлинга, состояния RiskManager.
+- Тесты: 154 passed; ruff clean; mypy strict clean (98 файлов).
+
 ## Ограничения
 - LIVE не включался, реальные заявки не отправлялись.
 - Стриминг котировок в REST недоступен (gRPC) — на этапах 2–8 PAPER работает на polling.

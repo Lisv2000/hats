@@ -128,6 +128,26 @@ P1 (данные):
 
 Итог: **NO EDGE FOUND** сохраняется; LIVE заблокирован; торговый риск не увеличивался.
 
+
+---
+
+## 0.5 PHASE 5 — DATA ACQUISITION & CROSS-MARKET (2026-12-29, commit 0e79c73f)
+
+- **Git**: инициализирован, `.gitignore` (секреты, .venv, data/candles, sqlite, логи), `MANIFEST.json` (sha256 данных/конфига), коммит Phase 4.
+- **Данные (фактически загружено)**: IMOEX M5 87 985 баров (2024-02-13…2026-12-29), M15 29 953, H1 7 921 (figi BBG00KDWPPW2);
+  прочие тикеры (MIX, IMOEXDIV, SBER, GAZP, LKOH, SI, CNY, BR, RTS) — см. DATA_ACQUISITION_REPORT / DATA_SOURCE_REGISTRY_V2.
+- **Cross-market**: as-of join IMOEXF↔IMOEX (задержка 5 мин, только закрытые бары, staleness-контроль, без future join) —
+  `hats.market_data.cross_market`, тесты; `CROSS_MARKET_DATA.parquet`.
+- **H14 / H15** (первые тесты с новыми данными): все горизонты 5м–8ч — net EV отрицателен после издержек
+  (лучший: H14 SHORT h=96: gross +0.046%, net −0.052%, n=552, t=−0.94); 0 положительных → NO EDGE FOUND.
+  Lead-lag: предсказательной связи нет (corr(фьюч_t, индекс_t+1)≈0.64 — contemporaneous-сдвиг, вне сдвига ~0).
+- **H19**: DATA UNAVAILABLE (ряды других активов не загружены).
+- **H10/H11 control**: excess vs baseline — см. H10_H11_CONTROL_REPORT.md; заморожены для OOS 2027.
+- **MarketDataStream**: NOT CONNECTED (нужен grpc-клиент T-Invest; REST стрима не даёт). `MarketDataRecorder` готов (тест),
+  runbook — DATA_RECORDER_RUNBOOK.md.
+- **НЕ сделано**: TradeDecisionEngine/PortfolioLedger, golden replay, унификация цены входа/трейлинга, состояния RiskManager NORMAL/RESTRICTED/HALT/EMERGENCY (см. UNIFIED_CORE_REPORT.md).
+- **OOS**: FORWARD_OOS_PROTOCOL_V2.md (commit, sha256, power analysis: MDE ≈ 0.22% при n=100 … 0.05% при n=2000 при σ=1.2%).
+
 ## 1. Что просим у старшей модели
 
 1. Оценка **сигнальной части** (score по компонентам): почему на 75 днях M5 нет преимущества после издержек;

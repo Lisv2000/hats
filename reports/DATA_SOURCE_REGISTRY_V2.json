@@ -1,0 +1,63 @@
+{
+  "version": "2.0",
+  "date": "2026-12-29",
+  "sources": [
+    {
+      "id": "IMOEXF_candles",
+      "status": "AVAILABLE",
+      "rows_m5": 145387,
+      "from": "2023-12-25",
+      "to": "2026-12-29"
+    },
+    {
+      "id": "IMOEX_index_candles",
+      "status": "AVAILABLE",
+      "figi": "BBG00KDWPPW2",
+      "rows_m5": 87985,
+      "rows_m15": 29953,
+      "rows_h1": 7921,
+      "from": "2024-02-13",
+      "to": "2026-12-29"
+    },
+    {
+      "id": "MIX",
+      "status": "NOT_FETCHED_OR_NOT_FOUND"
+    },
+    {
+      "id": "IMOEXDIV",
+      "status": "NOT_FETCHED_OR_NOT_FOUND"
+    },
+    {
+      "id": "SBER/GAZP/LKOH",
+      "status": "SEE_DATA_ACQUISITION_REPORT"
+    },
+    {
+      "id": "Si/CNY/BR/RTS",
+      "status": "SEE_DATA_ACQUISITION_REPORT"
+    },
+    {
+      "id": "funding_history",
+      "status": "UNAVAILABLE"
+    },
+    {
+      "id": "dividend_adjustments",
+      "status": "UNAVAILABLE"
+    },
+    {
+      "id": "orderbook_history",
+      "status": "UNAVAILABLE"
+    },
+    {
+      "id": "trades_stream",
+      "status": "LIVE_ONLY"
+    },
+    {
+      "id": "index_constituents_history",
+      "status": "UNAVAILABLE"
+    },
+    {
+      "id": "marketdata_stream_grpc",
+      "status": "NOT_CONNECTED"
+    }
+  ]
+}

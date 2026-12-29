@@ -235,6 +235,36 @@ class TInvestBroker(Broker):
             cursor = nxt
         return [out[k] for k in sorted(out)]
 
+    async def find_figi(self, ticker: str) -> str | None:
+        """Resolve a ticker to FIGI across T-Invest instrument classes (read-only)."""
+        key = ticker.upper()
+        for method in ("Futures", "Shares", "Currencies", "Etfs", "Bonds"):
+            try:
+                data = await self._post(SVC_INSTRUMENTS, method, {})
+            except BrokerError:
+                continue
+            for raw in data.get("instruments", []):
+                if str(raw.get("ticker") or "").upper() == key:
+                    return str(raw.get("figi") or "")
+        return None
+
+    async def get_candles_by_figi(self, figi: str, symbol: str, timeframe: Timeframe, start: datetime,
+                                  end: datetime) -> list[Candle]:
+        """Candles for an explicit FIGI (index or any instrument not resolvable by ticker)."""
+        if end <= start or not figi:
+            return []
+        interval = INTERVAL_MAP[timeframe]
+        chunk = timedelta(days=CHUNK_DAYS[timeframe])
+        out: dict[datetime, Candle] = {}
+        cursor = start
+        while cursor < end:
+            nxt = min(cursor + chunk, end)
+            for raw in await self._fetch_range(figi, interval, cursor, nxt):
+                candle = parse_candle(raw, symbol, timeframe)
+                out[candle.open_time] = candle
+            cursor = nxt
+        return [out[k] for k in sorted(out)]
+
     # ------------------------------------------------------- prices / orderbook
     async def get_last_price(self, symbol: str) -> Decimal:
         inst = await self.get_instrument(symbol)

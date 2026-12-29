@@ -1,0 +1,17 @@
+{
+  "bars_fut": 145387,
+  "bars_imoex": 87985,
+  "aligned_share": 0.6170290328571331,
+  "lead_lag": {
+    "corr(idx_t, fut_t)": NaN,
+    "corr(idx_t, fut_t+1)": -0.011264407630739898,
+    "corr(fut_t, idx_t+1)": 0.6445958625169581,
+    "corr(idx_t, fut_t+2)": -0.007963532085044966,
+    "corr(fut_t, idx_t+2)": 0.019556472533831082,
+    "corr(idx_t, fut_t+3)": -0.009313952303280028,
+    "corr(fut_t, idx_t+3)": -0.013079339536709096
+  },
+  "rows": 28,
+  "positive_net": 0,
+  "min_p_bh": 1.0
+}

@@ -168,3 +168,12 @@
   H14–H23 (HYPOTHESIS_REGISTRY_V4.json), FORWARD_OOS_PROTOCOL.md, MARKET_DATA_ARCHITECTURE.md, отчёты CROSS_MARKET/MICROSTRUCTURE/
   FUNDING/SMART_EXECUTION.
 - Итог: NO EDGE FOUND; LIVE заблокирован. Тесты: 151 passed; ruff clean; mypy strict clean (96 файлов).
+
+## 0.15.0 — Phase 5: data acquisition & cross-market (2026-12-29)
+- Git инициализирован, .gitignore, MANIFEST.json (sha256), коммит Phase 4.
+- Загружено: IMOEX M5 87 985 / M15 29 953 / H1 7 921 (2024-02-13..2026-12-29); SBER/GAZP/LKOH M5 (~85–87 тыс. каждый, с 2025-11-24);
+  BR M5 9 600; MIX, IMOEXDIV, SI, CNY, RTS — NOT FOUND по тикеру.
+- `hats.market_data.cross_market` (as-of join, staleness, контракт-ролл) + тесты; CROSS_MARKET_DATA.parquet.
+- H14/H15: 28 тестов, 0 положительных net EV → NO EDGE FOUND; H19 — DATA UNAVAILABLE (данные SBER/GAZP/LKOH/BR есть, тест не проведён).
+- MarketDataStream: NOT CONNECTED (нужен gRPC-клиент); отчёты Phase 5 записаны; HANDOVER 0.5.
+- Тесты: 154 passed; ruff clean; mypy strict clean (98 файлов).
