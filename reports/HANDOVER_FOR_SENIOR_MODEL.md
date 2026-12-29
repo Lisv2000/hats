@@ -461,3 +461,18 @@ PYTHONPATH=src .venv/Scripts/python.exe scripts/dashboard.py --now 2026-12-29T05
   нет fills API T-Invest (LIVE закрыт); вариационная маржа/клиринг не моделируются.
 
 Следующий шаг — Phase 6A.4 (политика RESTRICTED/HALT и доработка риск-гейтов).
+
+---
+
+## 0.10 PHASE 6A.4 — RISK STATE MACHINE 2.0 + CONTROLLED RECOVERY
+
+- `src/hats/risk/risk_states.py`: NORMAL/RESTRICTED/HALT/RECOVERY/EMERGENCY; политика лимитов сохранена (2%/5%/10%, dd-триггер 5%);
+  все активные restriction-коды; lifetime_peak/epoch-метрики; RiskEvent audit trail; `apply_cash_flow`; `grant_risk_epoch`.
+- Recovery: cooldown 60 мин + conditions_ok + attempts<3; для просадки — только ручное разрешение новой epoch (lifetime_peak не сбрасывается);
+  вход ×0.25, доборы запрещены, loss budget 1%, выход в NORMAL только по условиям (epoch_dd ≤2.5%, day<1%, ≥30 мин).
+- Разрешения централизованы; Backtest/Paper/Live используют allows_entry/allows_add/effective_size_multiplier/size_cap.
+- Persist schema 2 + миграция v1 + fail-closed; рестарт не снимает блокировку (restored_block).
+- 3-way risk parity: identical; стресс: old DD 30.44%/47 violations vs new 6.75%/7 violations (manual epoch: 27.24%/37, 76 attempts).
+- Тесты: 251 passed (34 новых в test_phase6a4_risk_integration.py); ruff clean; mypy clean (109).
+- Golden Replay 6A.2 (133/133, 8043.64) и 6A.3 (102/102/102, 6120.97) — без изменений.
+- Ограничения 6A.3 сохранены в реестре технических рисков (PHASE6A4_RECOVERY_POLICY.md §5).

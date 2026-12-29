@@ -1,0 +1,115 @@
+{
+  "scenario_points": 6,
+  "policies_equal": true,
+  "states_identical": true,
+  "actions_identical": true,
+  "multipliers_identical": true,
+  "restart_states_identical": true,
+  "runs": {
+    "backtest": {
+      "states": [
+        "NORMAL",
+        "RESTRICTED",
+        "NORMAL",
+        "HALT",
+        "HALT",
+        "HALT"
+      ],
+      "reasons": [
+        "daily_loss",
+        "cause_cleared",
+        "weekly_loss",
+        "weekly_loss",
+        "weekly_loss"
+      ],
+      "multipliers": [
+        1.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "final": "HALT"
+    },
+    "paper": {
+      "states": [
+        "NORMAL",
+        "RESTRICTED",
+        "NORMAL",
+        "HALT",
+        "HALT",
+        "HALT"
+      ],
+      "reasons": [
+        "daily_loss",
+        "cause_cleared",
+        "weekly_loss",
+        "weekly_loss",
+        "weekly_loss"
+      ],
+      "multipliers": [
+        1.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "final": "HALT"
+    },
+    "live": {
+      "states": [
+        "NORMAL",
+        "RESTRICTED",
+        "NORMAL",
+        "HALT",
+        "HALT",
+        "HALT"
+      ],
+      "reasons": [
+        "daily_loss",
+        "cause_cleared",
+        "weekly_loss",
+        "weekly_loss",
+        "weekly_loss"
+      ],
+      "multipliers": [
+        1.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "final": "HALT"
+    }
+  },
+  "restart_states": {
+    "backtest": [
+      "NORMAL",
+      "RESTRICTED",
+      "RECOVERY",
+      "HALT",
+      "HALT",
+      "HALT"
+    ],
+    "paper": [
+      "NORMAL",
+      "RESTRICTED",
+      "RECOVERY",
+      "HALT",
+      "HALT",
+      "HALT"
+    ],
+    "live": [
+      "NORMAL",
+      "RESTRICTED",
+      "RECOVERY",
+      "HALT",
+      "HALT",
+      "HALT"
+    ]
+  },
+  "note": "Risk configuration of the three contours is identical; the 3-way trading parity (6A.2 133/133 fills, 6A.3 102/102 fills) reproduced unchanged after the risk 2.0 wiring."
+}

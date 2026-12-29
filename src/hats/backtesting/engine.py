@@ -261,13 +261,15 @@ def run_backtest(
             peak = mtm
         emergency = bool(kill_switch(i)) if kill_switch is not None else False
         state = risk.evaluate(equity=mtm, peak=peak, day_start=day_anchor, week_start=week_anchor,
-                             emergency=emergency)
+                             emergency=emergency, ts=ts)
+        if state in (RiskState.RESTRICTED, RiskState.HALT) and not emergency:
+            state = risk.request_recovery(ts, conditions_ok=True)
         if state in (RiskState.HALT, RiskState.EMERGENCY):
             halted = True
 
         if pending is None:
             if ledger.qty == 0:
-                if risk.allows_new_risk():
+                if risk.allows_entry():
                     l_v = float(ls[i]) if np.isfinite(ls[i]) else -1.0
                     s_v = float(ss[i]) if np.isfinite(ss[i]) else -1.0
                     a_v = _D(float(atr[i])) if np.isfinite(atr[i]) else Decimal("0")
@@ -275,7 +277,9 @@ def run_backtest(
                              if last_exit_ts is not None else None)
                     dec = engine.entry(long_score=l_v, short_score=s_v, price=bar.close, atr=a_v,
                                        equity=mtm, free_margin=ledger.free_margin(bar.close),
-                                       minutes_since_exit=since)
+                                       minutes_since_exit=since,
+                                       size_multiplier=risk.effective_size_multiplier(),
+                                       size_cap=risk.size_cap(abs(int(ledger.qty)), cfg.max_quantity))
                     if dec.action is Action.ENTER:
                         psm.on_decision(dec)
                         pending = dec
@@ -288,7 +292,7 @@ def run_backtest(
                     psm.on_decision(dec)
                     pending = dec
                 elif (cfg.confirm_score is not None and psm.state is PositionState.POSITION_50
-                      and psm.adds_done < cfg.max_adds):
+                      and psm.adds_done < cfg.max_adds and risk.allows_add()):
                     conf_arr = cl if side == "LONG" else cs
                     conf = float(conf_arr[i]) if conf_arr is not None and np.isfinite(conf_arr[i]) else float("nan")
                     if np.isfinite(conf):

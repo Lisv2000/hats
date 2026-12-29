@@ -219,3 +219,16 @@
 - `tests/test_phase6a3_live_integration.py`: 23 теста (order state machine + fault injection).
 - pytest 217 passed; ruff clean; mypy clean (107 файлов).
 - Ограничения: T-Invest sandbox не проверялся, биржевые стоп-заявки не подтверждены, fills API T-Invest отсутствует.
+
+## 0.18.0 — Phase 6A.4: Risk State Machine 2.0 with controlled recovery
+- `src/hats/risk/risk_states.py`: состояния NORMAL/RESTRICTED/HALT/RECOVERY/EMERGENCY, RiskPolicy (лимиты + recovery),
+  независимые метрики (lifetime_peak/epoch/daily/weekly, *_since, recovery_attempts), все активные restriction-коды,
+  RiskEvent (audit trail) + add_listener, `apply_cash_flow`, `grant_risk_epoch`, `request_recovery`,
+  `clear_emergency`, разрешения allows_entry/add/reduce/exit/stop_update/cancel, effective_size_multiplier, size_cap,
+  persistence schema 2 + миграция v1 + fail-closed при повреждении.
+- Интеграция: trading_core (re-export), engine (ts, recovery, allows_entry/add, size_multiplier/size_cap),
+  paper_loop и live_loop (restriction-aware, recovery, персист risk, ручной clear_emergency, size_cap).
+- scripts/phase6a4_check.py: 3-way risk parity (одинаковые состояния/разрешения/множители/рестарт) + стресс-тест
+  старая/новая политика (max DD 30.44% → 6.75%, нарушений лимита 47 → 7).
+- tests/test_phase6a4_risk_integration.py: 34 теста; всего 251 passed; ruff/mypy clean (109 файлов).
+- Golden Replay 6A.2 (133/133, 8043.64) и 6A.3 (102/102/102, 6120.97) воспроизведены без изменений.

@@ -201,6 +201,8 @@ class PaperLoop:
                 self._ledger.restore(loaded["ledger"])
             if isinstance(loaded.get("psm"), dict):
                 self._psm.restore(loaded["psm"])
+            if isinstance(loaded.get("risk"), dict):
+                self._risk.restore(loaded["risk"])
         else:
             # legacy state (schema 1): keep anchors/stop, adopt the position from the broker on the first cycle
             for key in ("day", "week", "day_start_equity", "week_start_equity", "peak_equity",
@@ -222,6 +224,7 @@ class PaperLoop:
         st["ledger"] = self._ledger.to_dict()
         st["psm"] = self._psm.to_dict()
         st["risk_state"] = self._risk.state.value
+        st["risk"] = self._risk.to_dict()
         self._save_state()
 
     # ------------------------------------------------------------- reconciliation
@@ -431,7 +434,13 @@ class PaperLoop:
         emergency = control.emergency_close or self._kill.tripped
         risk_state = self._risk.evaluate(equity=equity, peak=Decimal(str(st["peak_equity"])),
                                          day_start=Decimal(str(st["day_start_equity"])),
-                                         week_start=Decimal(str(st["week_start_equity"])), emergency=emergency)
+                                         week_start=Decimal(str(st["week_start_equity"])), emergency=emergency,
+                                         ts=now)
+        if risk_state is RiskState.EMERGENCY and not emergency:
+            # the operator has reset the kill switch / emergency flag: explicit manual release
+            risk_state = self._risk.clear_emergency(now, approved=True)
+        if risk_state in (RiskState.RESTRICTED, RiskState.HALT) and not emergency:
+            risk_state = self._risk.request_recovery(now, conditions_ok=not bool(st.get("reconcile_required")))
         qty = int(self._ledger.qty)
 
         if qty != 0 and (control.emergency_close or control.state == "STOP" or self._kill.tripped):
@@ -481,7 +490,7 @@ class PaperLoop:
                             "score_m15": round(opp_score, 1)}
 
             # 3) add: the remaining half once price is in profit and M15 confirms
-            if self._psm.state is PositionState.POSITION_50 and m15_pair is not None:
+            if self._psm.state is PositionState.POSITION_50 and m15_pair is not None and self._risk.allows_add():
                 m15_score = m15_pair[0] if side == "LONG" else m15_pair[1]
                 avg = self._ledger.avg_price
                 profit = ((last_close - avg) / avg * Decimal("100")) if side == "LONG" else (
@@ -508,16 +517,18 @@ class PaperLoop:
                     "risk_state": risk_state.value}
 
         # --- flat: risk gates -> cooldown -> entry
-        if risk_state is not RiskState.NORMAL:
+        if not self._risk.allows_entry():
             self._persist()
-            return {"action": "blocked", "reason": f"risk_state={risk_state.value}"}
+            return {"action": "blocked", "reason": f"risk_state={self._risk.state.value}"}
         since_exit = self._minutes_since_exit(now)
 
         long_score = snap.long_score if (self._cfg.trading.allow_long and control.allow_long) else -1.0
         short_score = snap.short_score if (self._cfg.trading.allow_short and control.allow_short) else -1.0
         dec = self._engine.entry(long_score=long_score, short_score=short_score, price=last_close,
                                  atr=snap.atr, equity=equity, free_margin=self._ledger.free_margin(last_close),
-                                 minutes_since_exit=since_exit)
+                                 minutes_since_exit=since_exit,
+                                 size_multiplier=self._risk.effective_size_multiplier(),
+                                 size_cap=self._risk.size_cap(abs(int(self._ledger.qty)), self._settings.max_quantity))
         if dec.action is not Action.ENTER:
             self._persist()
             if dec.reason == "cooldown":

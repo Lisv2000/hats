@@ -195,6 +195,15 @@
 - 194 passed, ruff clean, mypy clean (103).
 - Phase 6A.2 принята; следующий шаг — Phase 6A.3.
 
+## Phase 6A.4 — Risk State Machine 2.0 (0.18.0)
+- Состояния NORMAL/RESTRICTED/HALT/RECOVERY/EMERGENCY; все активные причины блокировок; lifetime/epoch/daily/weekly метрики.
+- Восстановление: cooldown + conditions_ok + attempts + (для просадки) ручное разрешение новой risk epoch; размер ×0.25, доборы запрещены.
+- Единые разрешения (allows_entry/add/reduce/exit/stop_update/cancel, effective_size_multiplier, size_cap) во всех контурах.
+- Persistence schema 2 (lifetime_peak, epoch, якоря, attempts, restrictions, события), миграция v1, fail-closed при повреждении.
+- 3-way risk parity пройдена; стресс-тест: max DD 30.44% → 6.75%, нарушений дневного лимита 47 → 7.
+- 251 passed, ruff clean, mypy clean (109). Golden Replay 6A.2/6A.3 без изменений.
+- Известные ограничения (6A.3) сохранены в реестре PHASE6A4_RECOVERY_POLICY.md.
+
 ## Ограничения
 - LIVE не включался, реальные заявки не отправлялись.
 - Стриминг котировок в REST недоступен (gRPC) — на этапах 2–8 PAPER работает на polling.

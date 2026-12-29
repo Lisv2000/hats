@@ -14,6 +14,9 @@ from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 
+from hats.risk.risk_states import RiskState as RiskState
+from hats.risk.risk_states import RiskStateMachine as RiskStateMachine
+
 
 class PositionState(StrEnum):
     FLAT = "FLAT"
@@ -22,13 +25,6 @@ class PositionState(StrEnum):
     ADD_PENDING = "ADD_PENDING"
     POSITION_100 = "POSITION_100"
     EXIT_PENDING = "EXIT_PENDING"
-
-
-class RiskState(StrEnum):
-    NORMAL = "NORMAL"
-    RESTRICTED = "RESTRICTED"
-    HALT = "HALT"
-    EMERGENCY = "EMERGENCY"
 
 
 class Action(StrEnum):
@@ -233,42 +229,6 @@ class PositionStateMachine:
 
 
 @dataclass
-class RiskStateMachine:
-    state: RiskState = RiskState.NORMAL
-    max_dd_pct: float = 10.0
-    max_day_pct: float = 2.0
-    max_week_pct: float = 5.0
-
-    def evaluate(self, *, equity: Decimal, peak: Decimal, day_start: Decimal, week_start: Decimal,
-                 emergency: bool = False) -> RiskState:
-        if emergency:
-            self.state = RiskState.EMERGENCY
-            return self.state
-        dd = float((peak - equity) / peak * 100) if peak > 0 else 0.0
-        day_loss = float((day_start - equity) / day_start * 100) if day_start > 0 else 0.0
-        week_loss = float((week_start - equity) / week_start * 100) if week_start > 0 else 0.0
-        if dd >= self.max_dd_pct or week_loss >= self.max_week_pct:
-            self.state = RiskState.HALT
-        elif day_loss >= self.max_day_pct or dd >= self.max_dd_pct / 2:
-            self.state = RiskState.RESTRICTED
-        else:
-            self.state = RiskState.NORMAL
-        return self.state
-
-    def to_dict(self) -> dict[str, object]:
-        return {"state": self.state.value, "max_dd_pct": self.max_dd_pct, "max_day_pct": self.max_day_pct,
-                "max_week_pct": self.max_week_pct}
-
-    def restore(self, data: Mapping[str, object]) -> None:
-        self.state = RiskState(str(data.get("state", RiskState.NORMAL.value)))
-
-    def allows_new_risk(self) -> bool:
-        return self.state is RiskState.NORMAL
-
-    def allows_exit(self) -> bool:
-        return True
-
-
 class TradeDecisionEngine:
     """Stateless decisions shared by BACKTEST and PAPER (sizing, entries, adds, exits)."""
 
@@ -290,7 +250,8 @@ class TradeDecisionEngine:
 
     def entry(self, *, long_score: float, short_score: float, price: Decimal, atr: Decimal,
               equity: Decimal, free_margin: Decimal,
-              minutes_since_exit: float | None = None) -> Decision:
+              minutes_since_exit: float | None = None,
+              size_multiplier: float = 1.0, size_cap: int | None = None) -> Decision:
         if (self.cfg.cooldown_minutes > 0 and minutes_since_exit is not None
                 and minutes_since_exit < self.cfg.cooldown_minutes):
             return Decision(Action.HOLD, reason="cooldown")
@@ -303,6 +264,10 @@ class TradeDecisionEngine:
             return Decision(Action.HOLD, reason="no signal")
         stop_dist = atr * Decimal(str(self.cfg.stop_atr))
         target = self.size_target(equity=equity, free_margin=free_margin, stop_distance=stop_dist)
+        if size_cap is not None:
+            target = min(target, max(int(size_cap), 0))
+        if size_multiplier != 1.0:
+            target = int(target * size_multiplier)
         if target < 2:
             return Decision(Action.HOLD, reason="target<2")
         first = target // 2

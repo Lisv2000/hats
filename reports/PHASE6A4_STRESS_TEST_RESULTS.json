@@ -1,0 +1,299 @@
+{
+  "note": "Policy-level stress on identical synthetic equity paths (daily returns). Old = Phase 6A v1 rules (no recovery); new = Risk State Machine 2.0. Parameters are NOT optimised.",
+  "scenarios": [
+    {
+      "scenario": "losing_streak",
+      "old": {
+        "scenario": "losing_streak",
+        "days": 40,
+        "final_equity": "340748.17",
+        "max_drawdown_pct": 14.471,
+        "blocked_days": 27,
+        "max_block_days": 27,
+        "recovery_attempts": 0,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 0
+      },
+      "new": {
+        "scenario": "losing_streak",
+        "days": 40,
+        "final_equity": "378173.18",
+        "max_drawdown_pct": 5.077,
+        "blocked_days": 27,
+        "max_block_days": 27,
+        "recovery_attempts": 0,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 0
+      },
+      "new_with_manual_epoch": {
+        "scenario": "losing_streak",
+        "days": 40,
+        "final_equity": "350443.62",
+        "max_drawdown_pct": 12.037,
+        "blocked_days": 15,
+        "max_block_days": 13,
+        "recovery_attempts": 7,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 0
+      }
+    },
+    {
+      "scenario": "price_gaps",
+      "old": {
+        "scenario": "price_gaps",
+        "days": 28,
+        "final_equity": "346196.24",
+        "max_drawdown_pct": 13.364,
+        "blocked_days": 19,
+        "max_block_days": 19,
+        "recovery_attempts": 0,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 2
+      },
+      "new": {
+        "scenario": "price_gaps",
+        "days": 28,
+        "final_equity": "372629.50",
+        "max_drawdown_pct": 6.749,
+        "blocked_days": 19,
+        "max_block_days": 19,
+        "recovery_attempts": 0,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 1
+      },
+      "new_with_manual_epoch": {
+        "scenario": "price_gaps",
+        "days": 28,
+        "final_equity": "347932.43",
+        "max_drawdown_pct": 12.93,
+        "blocked_days": 10,
+        "max_block_days": 6,
+        "recovery_attempts": 5,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 2
+      }
+    },
+    {
+      "scenario": "high_volatility",
+      "old": {
+        "scenario": "high_volatility",
+        "days": 60,
+        "final_equity": "633780.24",
+        "max_drawdown_pct": 14.459,
+        "blocked_days": 20,
+        "max_block_days": 9,
+        "recovery_attempts": 0,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 23
+      },
+      "new": {
+        "scenario": "high_volatility",
+        "days": 60,
+        "final_equity": "429793.54",
+        "max_drawdown_pct": 5.91,
+        "blocked_days": 55,
+        "max_block_days": 55,
+        "recovery_attempts": 0,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 2
+      },
+      "new_with_manual_epoch": {
+        "scenario": "high_volatility",
+        "days": 60,
+        "final_equity": "609076.95",
+        "max_drawdown_pct": 12.097,
+        "blocked_days": 18,
+        "max_block_days": 4,
+        "recovery_attempts": 9,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 19
+      }
+    },
+    {
+      "scenario": "long_drawdown",
+      "old": {
+        "scenario": "long_drawdown",
+        "days": 75,
+        "final_equity": "376479.74",
+        "max_drawdown_pct": 16.168,
+        "blocked_days": 62,
+        "max_block_days": 62,
+        "recovery_attempts": 0,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 0
+      },
+      "new": {
+        "scenario": "long_drawdown",
+        "days": 75,
+        "final_equity": "378173.18",
+        "max_drawdown_pct": 5.077,
+        "blocked_days": 62,
+        "max_block_days": 62,
+        "recovery_attempts": 0,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 0
+      },
+      "new_with_manual_epoch": {
+        "scenario": "long_drawdown",
+        "days": 75,
+        "final_equity": "381076.56",
+        "max_drawdown_pct": 12.74,
+        "blocked_days": 34,
+        "max_block_days": 32,
+        "recovery_attempts": 17,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 0
+      }
+    },
+    {
+      "scenario": "repeated_recovery",
+      "old": {
+        "scenario": "repeated_recovery",
+        "days": 56,
+        "final_equity": "273486.80",
+        "max_drawdown_pct": 30.44,
+        "blocked_days": 47,
+        "max_block_days": 45,
+        "recovery_attempts": 0,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 16
+      },
+      "new": {
+        "scenario": "repeated_recovery",
+        "days": 56,
+        "final_equity": "373424.00",
+        "max_drawdown_pct": 5.021,
+        "blocked_days": 49,
+        "max_block_days": 49,
+        "recovery_attempts": 0,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 3
+      },
+      "new_with_manual_epoch": {
+        "scenario": "repeated_recovery",
+        "days": 56,
+        "final_equity": "314140.56",
+        "max_drawdown_pct": 20.815,
+        "blocked_days": 44,
+        "max_block_days": 42,
+        "recovery_attempts": 22,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 10
+      }
+    },
+    {
+      "scenario": "network_failures",
+      "old": {
+        "scenario": "network_failures",
+        "days": 50,
+        "final_equity": "415889.49",
+        "max_drawdown_pct": 1.2,
+        "blocked_days": 0,
+        "max_block_days": 0,
+        "recovery_attempts": 0,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 0
+      },
+      "new": {
+        "scenario": "network_failures",
+        "days": 50,
+        "final_equity": "415889.49",
+        "max_drawdown_pct": 1.2,
+        "blocked_days": 0,
+        "max_block_days": 0,
+        "recovery_attempts": 0,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 0
+      },
+      "new_with_manual_epoch": {
+        "scenario": "network_failures",
+        "days": 50,
+        "final_equity": "415889.49",
+        "max_drawdown_pct": 1.2,
+        "blocked_days": 0,
+        "max_block_days": 0,
+        "recovery_attempts": 0,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 0
+      }
+    },
+    {
+      "scenario": "combined",
+      "old": {
+        "scenario": "combined",
+        "days": 48,
+        "final_equity": "298174.25",
+        "max_drawdown_pct": 24.447,
+        "blocked_days": 39,
+        "max_block_days": 35,
+        "recovery_attempts": 0,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 6
+      },
+      "new": {
+        "scenario": "combined",
+        "days": 48,
+        "final_equity": "374030.06",
+        "max_drawdown_pct": 5.226,
+        "blocked_days": 40,
+        "max_block_days": 40,
+        "recovery_attempts": 0,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 1
+      },
+      "new_with_manual_epoch": {
+        "scenario": "combined",
+        "days": 48,
+        "final_equity": "287160.41",
+        "max_drawdown_pct": 27.237,
+        "blocked_days": 33,
+        "max_block_days": 29,
+        "recovery_attempts": 16,
+        "recovery_loss_pct_sum": 0.0,
+        "emergency_days": 0,
+        "limit_violation_days": 6
+      }
+    }
+  ],
+  "totals": {
+    "old": {
+      "blocked_days": 214,
+      "max_drawdown_pct": 30.44,
+      "limit_violation_days": 47,
+      "recovery_attempts": 0
+    },
+    "new": {
+      "blocked_days": 252,
+      "max_drawdown_pct": 6.749,
+      "limit_violation_days": 7,
+      "recovery_attempts": 0
+    },
+    "new_with_manual_epoch": {
+      "blocked_days": 154,
+      "max_drawdown_pct": 27.237,
+      "limit_violation_days": 37,
+      "recovery_attempts": 76,
+      "recovery_loss_pct_sum": 0.0
+    }
+  }
+}

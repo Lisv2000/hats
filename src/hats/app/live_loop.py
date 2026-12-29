@@ -148,6 +148,8 @@ class LiveLoop:
             self._ledger.restore(loaded["ledger"])
         if isinstance(loaded.get("psm"), dict):
             self._psm.restore(loaded["psm"])
+        if isinstance(loaded.get("risk"), dict):
+            self._risk.restore(loaded["risk"])
         raw_orders = loaded.get("orders", {})
         if isinstance(raw_orders, dict):
             self._trackers = {str(k): OrderTracker.from_dict(v) for k, v in raw_orders.items()
@@ -158,6 +160,7 @@ class LiveLoop:
         st["ledger"] = self._ledger.to_dict()
         st["psm"] = self._psm.to_dict()
         st["risk_state"] = self._risk.state.value
+        st["risk"] = self._risk.to_dict()
         st["orders"] = {k: t.to_dict() for k, t in self._trackers.items()}
         payload = json.dumps(st, ensure_ascii=False, indent=2)
         if self._state_path is not None:
@@ -380,7 +383,11 @@ class LiveLoop:
         emergency = control.emergency_close or self._kill.tripped
         risk_state = self._risk.evaluate(equity=equity, peak=Decimal(str(st["peak_equity"])),
                                          day_start=Decimal(str(st["day_start_equity"])),
-                                         week_start=Decimal(str(st["week_start_equity"])), emergency=emergency)
+                                         week_start=Decimal(str(st["week_start_equity"])), emergency=emergency,
+                                         ts=now)
+        if risk_state in (RiskState.RESTRICTED, RiskState.HALT) and not emergency:
+            risk_state = self._risk.request_recovery(
+                now, conditions_ok=not self._risk.has_critical_restriction())
         qty = int(self._ledger.qty)
 
         if qty != 0 and (control.emergency_close or control.state == "STOP" or self._kill.tripped):
@@ -426,7 +433,7 @@ class LiveLoop:
                     self._after_close(now)
                     self._persist()
                     return {"action": "exit_opposite", "side": side, "qty": abs(qty)}
-                if self._psm.state is PositionState.POSITION_50:
+                if self._psm.state is PositionState.POSITION_50 and self._risk.allows_add():
                     m15_score = m15_pair[0] if side == "LONG" else m15_pair[1]
                     avg = self._ledger.avg_price
                     profit = float(((bar_close - avg) / avg * Decimal("100")) if side == "LONG" else
@@ -453,9 +460,9 @@ class LiveLoop:
                     "risk_state": risk_state.value}
 
         # 5) flat: gates
-        if risk_state is not RiskState.NORMAL:
+        if not self._risk.allows_entry():
             self._persist()
-            return {"action": "blocked", "reason": f"risk_state={risk_state.value}"}
+            return {"action": "blocked", "reason": f"risk_state={self._risk.state.value}"}
         if not go_ok:
             self._persist()
             return {"action": "blocked", "reason": "go_unknown"}
@@ -463,7 +470,9 @@ class LiveLoop:
         short_s = snap.short_score if (self._cfg.trading.allow_short and control.allow_short) else -1.0
         dec = self._engine.entry(long_score=long_s, short_score=short_s, price=bar_close, atr=snap.atr,
                                  equity=equity, free_margin=self._ledger.free_margin(bar_close),
-                                 minutes_since_exit=self._minutes(st.get("last_exit"), now))
+                                 minutes_since_exit=self._minutes(st.get("last_exit"), now),
+                                 size_multiplier=self._risk.effective_size_multiplier(),
+                                 size_cap=self._risk.size_cap(abs(int(self._ledger.qty)), self._settings.max_quantity))
         self._score_decisions(dec, "entry", now)
         if dec.action is not Action.ENTER:
             self._persist()
