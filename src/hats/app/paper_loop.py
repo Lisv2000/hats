@@ -440,6 +440,9 @@ class PaperLoop:
         control = self._control.read() if self._control is not None else ControlState()
 
         equity = self._ledger.equity(last_close)
+        # anchors must exist before any decision/fill, otherwise the day start is fixed
+        # after the first fill (post-fee equity) and daily_loss diverges from the backtest
+        self._refresh_anchors(now, equity)
         self._store.add_equity(now, equity, "paper_loop")
         emergency = control.emergency_close or self._kill.tripped
 
