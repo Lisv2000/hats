@@ -122,7 +122,6 @@ def run_backtest_contour(bars: list[Candle], limit: dict[str, float] | None = No
     atr = pd.Series(2.0, index=df.index)
     cfg = BacktestConfig(entry_score=65.0, exit_score=75.0, stop_atr=1.5, trail_atr=2.0, risk_pct=1.0,
                          max_quantity=40, commission_rate=Decimal("0.00025"), slippage_ticks=0,
-                         go_per_contract=INSTRUMENT.initial_margin_buy, margin_buffer=1.25,
                          max_drawdown_pct=lim["max_drawdown_pct"], max_daily_loss_pct=lim["max_daily_loss_pct"],
                          max_weekly_loss_pct=lim["max_weekly_loss_pct"], cooldown_minutes=0)
     res = run_backtest(df, long_s, short_s, atr, cfg, trace=True)
