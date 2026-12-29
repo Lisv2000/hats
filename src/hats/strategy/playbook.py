@@ -42,7 +42,7 @@ def atr(df: pd.DataFrame, n: int = 14) -> pd.Series:
     return tr.ewm(alpha=1 / n, adjust=False).mean()
 
 
-def adx(df: pd.DataFrame, n: int = 14):
+def adx(df: pd.DataFrame, n: int = 14) -> tuple[pd.Series, pd.Series, pd.Series]:
     hh_, lo_ = df["high"].astype(float), df["low"].astype(float)
     up, dn = hh_.diff(), -lo_.diff()
     plus = pd.Series(np.where((up > dn) & (up > 0), up, 0.0), index=df.index)
@@ -67,7 +67,7 @@ def _map_to_m5(s: pd.Series, df5: pd.DataFrame, minutes: int) -> pd.Series:
     return s.reindex(df5.index, method="ffill")
 
 
-def _scores(long, short, index) -> tuple[pd.Series, pd.Series]:
+def _scores(long: object, short: object, index: pd.Index) -> tuple[pd.Series, pd.Series]:
     lo = pd.Series(np.clip(np.asarray(long, dtype=float), 0, 100), index=index).fillna(0.0)
     sh = pd.Series(np.clip(np.asarray(short, dtype=float), 0, 100), index=index).fillna(0.0)
     return lo, sh
