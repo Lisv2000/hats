@@ -313,8 +313,7 @@ class LiveLoop:
         else:
             prot["qty"] = qty
             prot["stop"] = str(stop)
-        if self._settings.protective_stop and (not isinstance(prot, dict)
-                                              or prot.get("state") != "ACTIVE"):
+        if qty != 0 and (not isinstance(prot, dict) or prot.get("state") != "ACTIVE"):
             self._risk.set_restriction("PROTECTIVE_MISSING", "no active protective stop")
         else:
             self._risk.clear_restriction("PROTECTIVE_MISSING")
@@ -428,6 +427,7 @@ class LiveLoop:
             dec = Decision(Action.EXIT, side=side, qty=abs(qty), reason="emergency_close")
             await self._send(dec, "EXIT", now)
             self._after_close(now)
+            _apply_risk(self._ledger.equity(bar_close))
             self._persist()
             return {"action": "emergency_exit", "side": side, "qty": abs(qty)}
         if qty == 0 and (control.state in ("PAUSE", "STOP") or control.emergency_close or self._kill.tripped):
@@ -452,6 +452,7 @@ class LiveLoop:
                 if dec.action is Action.EXIT:
                     await self._send(dec, "EXIT", now, price=px)
                     self._after_close(now)
+                    _apply_risk(self._ledger.equity(bar_close))
                     self._persist()
                     return {"action": "exit_stop", "side": side, "price": str(px), "qty": abs(qty)}
             stop = self._engine.trail_stop(side=side, stop=stop, high=bar_high, low=bar_low, atr=snap.atr)
@@ -464,6 +465,7 @@ class LiveLoop:
                     dec = Decision(Action.EXIT, side=side, qty=abs(qty), reason="opposite")
                     await self._send(dec, "EXIT", now)
                     self._after_close(now)
+                    _apply_risk(self._ledger.equity(bar_close))
                     self._persist()
                     return {"action": "exit_opposite", "side": side, "qty": abs(qty)}
                 if self._psm.state is PositionState.POSITION_50 and self._risk.allows_add():
@@ -488,6 +490,7 @@ class LiveLoop:
                             self._protective_sync()
                         self._persist()
                         return {"action": "added", "side": side, "qty": dec.qty}
+            risk_state = _apply_risk(self._ledger.equity(bar_close))
             self._persist()
             return {"action": "hold", "side": side, "qty": abs(qty), "stop": st["stop"], "equity": str(equity),
                     "risk_state": risk_state.value}
