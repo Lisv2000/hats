@@ -1,0 +1,48 @@
+trading:
+  mode: PAPER
+  live_enabled: false
+  instrument: IMOEXF
+  exchange: MOEX
+  allow_long: true
+  allow_short: true
+timeframes:
+  entry: 5m
+  confirmation: 15m
+  overnight: 1h
+  global_filters: [4h, 1d]
+scaling:
+  first_entry_pct: 50
+  second_entry_pct: 50
+  entry_score: 65
+  confirmation_score: 75
+  confirmation_timeout_min: 30
+  max_add_distance_atr: 1.5
+  allow_losing_position_add: false
+  max_initial_adds: 1
+  min_target_contracts: 2
+risk:
+  max_trade_risk_pct: 1.0
+  first_entry_risk_pct: 0.5
+  overnight_stress_risk_pct: 0.5
+  max_daily_loss_pct: 2.0
+  max_weekly_loss_pct: 5.0
+  max_drawdown_pct: 10.0
+  stop_loss_atr: 1.5
+  trailing_stop_atr: 2.0
+overnight:
+  enabled: true
+  partial_threshold: 60
+  full_threshold: 80
+  first_check_minutes: 30
+  final_check_minutes: 5
+  weekend_enabled: false
+  max_restore_per_day: 1
+  max_restore_per_cycle: 1
+adaptive:
+  enabled: true
+  auto_apply_live_parameters: false
+  walk_forward_enabled: true
+execution:
+  reconciliation_required: true
+  reject_stale_market_data: true
+  prevent_duplicate_orders: true

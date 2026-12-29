@@ -1,0 +1,30 @@
+{
+  "generated_at": "2026-12-29T09:28:51.536941+00:00",
+  "python": "3.12.13",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "pandas": "3.1.2",
+    "numpy": "2.6.0"
+  },
+  "config_sha256": "0b045d09b7ce61df4cd9d2e7b0dc8bff40e8bcf70926642fa6e12cb3de16dec0",
+  "data_files": {
+    "IMOEXF_15m.parquet": {
+      "sha256": "7f33fe64f8949d9a22904ed41397fb1551ffcd87f2edafb1608a2a69ec4763c8",
+      "bytes": 1070738,
+      "rows": 51066
+    },
+    "IMOEXF_1h.parquet": {
+      "sha256": "4325fe5e788029c6545eb9cad54c62eb7352efd6d05d54f9f173aaa26709f6a1",
+      "bytes": 421402,
+      "rows": 13405
+    },
+    "IMOEXF_5m.parquet": {
+      "sha256": "aaa41ab9622986179ed47d8f5a3f6003349a4d63a819ecd1e36575e7a6e8d1c2",
+      "bytes": 2325465,
+      "rows": 145387
+    }
+  },
+  "code_files": 70,
+  "tests": 24,
+  "reports": 55
+}

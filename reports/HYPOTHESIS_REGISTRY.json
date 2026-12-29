@@ -1,0 +1,180 @@
+{
+  "registry": [
+    {
+      "id": "H01",
+      "name": "VWAP Mean Reversion",
+      "sides": [
+        "LONG",
+        "SHORT"
+      ],
+      "params": {
+        "vwap_z": 2.0,
+        "confirm_bar": 1
+      },
+      "event": "vwap_z < -2 (LONG) / > +2 (SHORT) and close reverts against the deviation",
+      "rationale": "Краткосрочный отрыв цены от VWAP на 2σ — ликвидностный перекос; ожидается возврат к средней."
+    },
+    {
+      "id": "H02",
+      "name": "Trend Pullback",
+      "sides": [
+        "LONG",
+        "SHORT"
+      ],
+      "params": {
+        "ema_slope_atr": 0.1,
+        "rsi": 40,
+        "trend_h1": 1
+      },
+      "event": "ema_slope_atr > 0.1 & trend_h1 up & RSI14 < 40 (LONG); mirror for SHORT",
+      "rationale": "Тренд H1 вверх, локальный откат (RSI<40) — вход по тренду на просадке."
+    },
+    {
+      "id": "H03",
+      "name": "Donchian Breakout",
+      "sides": [
+        "LONG",
+        "SHORT"
+      ],
+      "params": {
+        "donchian": 20,
+        "rvol": 1.5
+      },
+      "event": "close > Donchian(20) high prev bar and rvol > 1.5 (LONG); mirror SHORT",
+      "rationale": "Пробой 20-барного экстремума с объёмом = продолжение движения."
+    },
+    {
+      "id": "H04",
+      "name": "Volume Impulse",
+      "sides": [
+        "LONG",
+        "SHORT"
+      ],
+      "params": {
+        "rvol": 2.0,
+        "ret_atr": 0.5
+      },
+      "event": "rvol > 2 and |ret1| > 0.5*ATR, direction of the bar",
+      "rationale": "Аномальный объём + направленное движение — краткосрочная инерция."
+    },
+    {
+      "id": "H05",
+      "name": "Impulse Exhaustion",
+      "sides": [
+        "LONG",
+        "SHORT"
+      ],
+      "params": {
+        "bars": 3,
+        "rvol": 1.5,
+        "vwap_z": 2.0
+      },
+      "event": "3 same-direction bars, rvol > 1.5, |vwap_z| > 2 -> fade",
+      "rationale": "Истощение импульса после серии однонаправленных баров на растянутом VWAP."
+    },
+    {
+      "id": "H06",
+      "name": "CVD Divergence",
+      "sides": [
+        "LONG",
+        "SHORT"
+      ],
+      "params": {
+        "lookback": 20,
+        "cvd_slope": 0.05
+      },
+      "event": "new 20-bar low with positive CVD slope (LONG); new high with negative CVD slope (SHORT)",
+      "rationale": "Дивергенция цены и потока ордеров (CVD) — скрытое накопление/распределение."
+    },
+    {
+      "id": "H07",
+      "name": "Directional Volume Imbalance",
+      "sides": [
+        "LONG",
+        "SHORT"
+      ],
+      "params": {
+        "window": 20,
+        "imbalance": 0.4
+      },
+      "event": "volume_imbalance(20) > 0.4 (LONG) / < -0.4 (SHORT)",
+      "rationale": "Преобладание агрессивных покупок/продаж за 20 баров даёт направленный перевес."
+    },
+    {
+      "id": "H08",
+      "name": "Opening Range Breakout",
+      "sides": [
+        "LONG",
+        "SHORT"
+      ],
+      "params": {
+        "or_bars": 3,
+        "window_bars": 9
+      },
+      "event": "break of the first 15-min range during bars 4..12 of the session",
+      "rationale": "Пробой диапазона открытия — классический внутридневной breakout-эффект."
+    },
+    {
+      "id": "H09",
+      "name": "Gap Reversion",
+      "sides": [
+        "LONG",
+        "SHORT"
+      ],
+      "params": {
+        "gap_atr": 1.0
+      },
+      "event": "first bar of the day: gap_atr < -1 (LONG) / > +1 (SHORT)",
+      "rationale": "Гэп против предыдущего закрытия без новостного продолжения возвращается."
+    },
+    {
+      "id": "H10",
+      "name": "Volatility Compression",
+      "sides": [
+        "LONG",
+        "SHORT"
+      ],
+      "params": {
+        "atr_rank": 0.15,
+        "donchian": 20
+      },
+      "event": "atr_pct_rank < 0.15 and Donchian(20) break in a direction",
+      "rationale": "Сжатие волатильности перед расширением — вход в сторону расширения."
+    },
+    {
+      "id": "H11",
+      "name": "Session Seasonality",
+      "sides": [
+        "LONG",
+        "SHORT"
+      ],
+      "params": {
+        "lookback_year": 2024,
+        "top_frac": 0.1
+      },
+      "event": "time-of-day buckets with the best/worst mean 24-bar return of the discovery year",
+      "rationale": "Внутридневная сезонность ликвидности/потоков (параметры заморожены на 2024)."
+    },
+    {
+      "id": "H12",
+      "name": "Multi-Timeframe Alignment",
+      "sides": [
+        "LONG",
+        "SHORT"
+      ],
+      "params": {
+        "rsi": 45,
+        "trend_h1": 1,
+        "trend_m15": 1
+      },
+      "event": "H1 trend and M15 trend agree and RSI14 is not extended against it",
+      "rationale": "Согласованность трендов H1/M15 + локальный откат M5 — вход по старшему тренду."
+    }
+  ],
+  "cost_model": {
+    "commission_rate": 0.00025,
+    "slippage_ticks": 1,
+    "tick_size": 0.5,
+    "spread_ticks": null
+  }
+}

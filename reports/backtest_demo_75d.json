@@ -1,0 +1,96 @@
+{
+  "symbol": "IMOEXF",
+  "timeframe": "5m",
+  "bars": 12677,
+  "period": [
+    "2026-10-15 05:50:00+00:00",
+    "2026-12-29 05:50:00+00:00"
+  ],
+  "config": {
+    "entry_score": 65.0,
+    "exit_score": 75.0,
+    "stop_atr": 1.5,
+    "trail_atr": 2.0,
+    "risk_pct": 0.5,
+    "starting_equity": "400000",
+    "commission_rate": "0.00025",
+    "slippage_ticks": 1
+  },
+  "metrics": {
+    "n_trades": 1251,
+    "win_rate": 15.35,
+    "net_pnl": "-400017.8187867263616980",
+    "gross_profit": "99116.9770244413480500",
+    "gross_loss": "-499134.7958111677097480",
+    "profit_factor": 0.199,
+    "max_drawdown": "401157.2664431683244980",
+    "avg_win": "516.23",
+    "avg_loss": "-471.33",
+    "expectancy": "-319.76",
+    "final_equity": "-17.8187867263616980",
+    "total_return_pct": -100.004
+  },
+  "trades_sample": [
+    {
+      "side": "SHORT",
+      "entry_time": "2026-10-15 08:05:00+00:00",
+      "exit_time": "2026-10-15 08:30:00+00:00",
+      "entry": "2417.5",
+      "exit": "2417.889245114616119",
+      "qty": 40,
+      "pnl": "-639.238045846447600",
+      "fees": "483.54",
+      "reason": "stop",
+      "bars": 5
+    },
+    {
+      "side": "SHORT",
+      "entry_time": "2026-10-15 08:30:00+00:00",
+      "exit_time": "2026-10-15 08:35:00+00:00",
+      "entry": "2414.0",
+      "exit": "2418.541933835962089",
+      "qty": 40,
+      "pnl": "-2300.023534384835600",
+      "fees": "483.25",
+      "reason": "stop",
+      "bars": 1
+    },
+    {
+      "side": "SHORT",
+      "entry_time": "2026-10-15 08:35:00+00:00",
+      "exit_time": "2026-10-15 09:20:00+00:00",
+      "entry": "2416.5",
+      "exit": "2405.097826908316885",
+      "qty": 40,
+      "pnl": "4078.709236673246000",
+      "fees": "482.16",
+      "reason": "stop",
+      "bars": 9
+    },
+    {
+      "side": "SHORT",
+      "entry_time": "2026-10-15 09:20:00+00:00",
+      "exit_time": "2026-10-15 09:25:00+00:00",
+      "entry": "2398.0",
+      "exit": "2403.823370181237664",
+      "qty": 37,
+      "pnl": "-2598.816967057935680",
+      "fees": "444.17",
+      "reason": "stop",
+      "bars": 1
+    },
+    {
+      "side": "SHORT",
+      "entry_time": "2026-10-15 09:25:00+00:00",
+      "exit_time": "2026-10-15 11:05:00+00:00",
+      "entry": "2404.0",
+      "exit": "2399.034104701375932",
+      "qty": 32,
+      "pnl": "1204.846495559701760",
+      "fees": "384.24",
+      "reason": "stop",
+      "bars": 20
+    }
+  ],
+  "note": "hypothesis parameters, in-sample demo; not a validated expectation"
+}

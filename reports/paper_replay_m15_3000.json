@@ -1,0 +1,508 @@
+{
+  "bars": 2940,
+  "entry_timeframe": "M15",
+  "period": [
+    "2026-12-11 13:10:00+00:00",
+    "2026-12-29 05:50:00+00:00"
+  ],
+  "actions": {
+    "no_signal": 530,
+    "opened": 53,
+    "hold": 1721,
+    "exit_stop": 53,
+    "cooldown": 564,
+    "added": 19
+  },
+  "trades": [
+    {
+      "time": "2026-12-12T07:10:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2215.5",
+      "qty": 10,
+      "realized": "-550.0",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-12T10:35:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2213.5",
+      "qty": 10,
+      "realized": "-500.0",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-12T16:00:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2212",
+      "qty": 10,
+      "realized": "-300.0",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-13T08:05:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2219",
+      "qty": 10,
+      "realized": "-250.0",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-13T11:10:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2217",
+      "qty": 10,
+      "realized": "-350.0",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-14T04:05:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2218",
+      "qty": 10,
+      "realized": "-250.0",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-14T05:20:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2222.5",
+      "qty": 10,
+      "realized": "-500.0",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-14T06:40:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2219",
+      "qty": 10,
+      "realized": "-500.0",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-14T11:15:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2232",
+      "qty": 20,
+      "realized": "400.0",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-14T14:45:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2241.5",
+      "qty": 20,
+      "realized": "100.0",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-14T16:55:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2232.5",
+      "qty": 10,
+      "realized": "-1050.0",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-15T12:25:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2217.5",
+      "qty": 20,
+      "realized": "1250.00",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-15T15:10:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2219",
+      "qty": 10,
+      "realized": "-700.00",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-16T05:50:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2225.5",
+      "qty": 20,
+      "realized": "-50.00",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-16T08:00:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2232",
+      "qty": 20,
+      "realized": "-50.00",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-16T09:45:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2226",
+      "qty": 10,
+      "realized": "-750.00",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-16T14:00:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2226.5",
+      "qty": 10,
+      "realized": "-1000.00",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-17T05:05:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2230.5",
+      "qty": 10,
+      "realized": "-150.00",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-17T08:05:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2231",
+      "qty": 10,
+      "realized": "-450.00",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-17T09:30:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2233",
+      "qty": 10,
+      "realized": "-700.00",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-17T16:45:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2205.5",
+      "qty": 20,
+      "realized": "2750.00",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-18T06:25:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2197.5",
+      "qty": 20,
+      "realized": "150.00",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-18T11:20:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2193",
+      "qty": 20,
+      "realized": "100.00",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-19T09:15:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2175",
+      "qty": 19,
+      "realized": "200.000000000000000000000080",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-19T10:50:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2176.5",
+      "qty": 10,
+      "realized": "-500.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-20T07:00:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2175.5",
+      "qty": 10,
+      "realized": "-350.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-20T15:05:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2175.5",
+      "qty": 10,
+      "realized": "-350.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-21T04:10:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2176",
+      "qty": 10,
+      "realized": "-250.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-21T05:15:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2169.5",
+      "qty": 10,
+      "realized": "-350.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-21T06:35:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2174.5",
+      "qty": 10,
+      "realized": "-500.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-21T12:15:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2145.5",
+      "qty": 20,
+      "realized": "2600.000000000000000000000000",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-22T06:15:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2123.5",
+      "qty": 20,
+      "realized": "1950.000000000000000000000000",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-22T09:05:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2131",
+      "qty": 10,
+      "realized": "-900.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-22T10:15:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2128",
+      "qty": 10,
+      "realized": "-950.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-22T14:15:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2151",
+      "qty": 19,
+      "realized": "14.999999999999999999999930",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-23T04:10:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2160",
+      "qty": 20,
+      "realized": "150.000000000000000000000000",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-23T06:15:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2157",
+      "qty": 10,
+      "realized": "-550.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-23T09:45:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2177.5",
+      "qty": 20,
+      "realized": "50.000000000000000000000000",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-23T15:10:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2187.5",
+      "qty": 20,
+      "realized": "800.000000000000000000000000",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-24T04:40:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2194",
+      "qty": 20,
+      "realized": "0E-24",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-24T07:35:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2185.5",
+      "qty": 10,
+      "realized": "-700.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-24T09:05:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2187.5",
+      "qty": 10,
+      "realized": "-950.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-24T14:25:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2189.5",
+      "qty": 10,
+      "realized": "-800.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-24T20:35:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2179",
+      "qty": 20,
+      "realized": "0E-24",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-25T04:10:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2181.5",
+      "qty": 10,
+      "realized": "-450.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-25T06:55:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2192.5",
+      "qty": 20,
+      "realized": "100.000000000000000000000000",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-25T08:10:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2192.5",
+      "qty": 10,
+      "realized": "-550.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-25T15:25:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2204.5",
+      "qty": 10,
+      "realized": "-500.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-27T08:05:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2206.5",
+      "qty": 10,
+      "realized": "-150.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-27T12:50:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2208.5",
+      "qty": 10,
+      "realized": "-250.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-28T04:25:00+00:00",
+      "action": "exit_stop",
+      "side": "LONG",
+      "price": "2213",
+      "qty": 10,
+      "realized": "200.000000000000000000000000",
+      "had_add": false
+    },
+    {
+      "time": "2026-12-28T19:05:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2164.5",
+      "qty": 20,
+      "realized": "6950.000000000000000000000000",
+      "had_add": true
+    },
+    {
+      "time": "2026-12-29T04:10:00+00:00",
+      "action": "exit_stop",
+      "side": "SHORT",
+      "price": "2170",
+      "qty": 10,
+      "realized": "-1000.000000000000000000000000",
+      "had_add": false
+    }
+  ],
+  "cycle_results_by_add": {
+    "with_add": {
+      "n": 19,
+      "total": "17465.00000000000000000000001"
+    },
+    "without_add": {
+      "n": 34,
+      "total": "-17850.00000000000000000000000"
+    }
+  },
+  "realized_pnl": "-384.999999999999999999999990",
+  "final_equity": "399615.0000000000000000000000",
+  "note": "offline PAPER replay with uncalibrated hypothesis params; not a live result"
+}

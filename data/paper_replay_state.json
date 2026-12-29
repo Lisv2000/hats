@@ -1,0 +1,19 @@
+{
+  "stop": {
+    "side": "SHORT",
+    "entry_price": "2158.25",
+    "stop_price": "2157.1708750",
+    "atr_at_entry": "3.7659",
+    "extreme_price": "2150.5"
+  },
+  "last_exit": "2026-12-29T04:05:00+00:00",
+  "day": "2026-12-29",
+  "week": "2026-53",
+  "day_start_equity": "385803.4750000",
+  "week_start_equity": "384189.9050000",
+  "peak_equity": "400000",
+  "cycles": 2940,
+  "target_qty": 20,
+  "adds_done": 1,
+  "opened_at": "2026-12-29T07:00:00+00:00"
+}

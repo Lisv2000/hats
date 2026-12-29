@@ -1,0 +1,245 @@
+{
+  "symbol": "IMOEXF",
+  "period": [
+    "2026-10-15 05:50:00+00:00",
+    "2026-12-29 05:50:00+00:00"
+  ],
+  "bars_m5": 12677,
+  "bars_m15": 4312,
+  "note": "uncalibrated hypothesis parameters; in-sample diagnostics only",
+  "variants": {
+    "100/0": {
+      "metrics": {
+        "n_trades": 1251,
+        "win_rate": 15.35,
+        "net_pnl": "-400017.82",
+        "gross_profit": "99116.98",
+        "gross_loss": "-499134.8",
+        "profit_factor": 0.199,
+        "max_drawdown": "401157.27",
+        "avg_win": "516.23",
+        "avg_loss": "-471.33",
+        "expectancy": "-319.76",
+        "final_equity": "-17.82",
+        "total_return_pct": -100.004
+      },
+      "signals_long": 4024,
+      "signals_short": 4609,
+      "fees_total": "157999.09",
+      "pre_fee_pnl": "-242018.73"
+    },
+    "0/100": {
+      "metrics": {
+        "n_trades": 1262,
+        "win_rate": 15.61,
+        "net_pnl": "-399946.12",
+        "gross_profit": "97743.19",
+        "gross_loss": "-497689.31",
+        "profit_factor": 0.196,
+        "max_drawdown": "401827.33",
+        "avg_win": "496.16",
+        "avg_loss": "-467.31",
+        "expectancy": "-316.91",
+        "final_equity": "53.88",
+        "total_return_pct": -99.987
+      },
+      "signals_long": 3762,
+      "signals_short": 4667,
+      "fees_total": "157710.56",
+      "pre_fee_pnl": "-242235.56"
+    },
+    "50/50": {
+      "metrics": {
+        "n_trades": 1210,
+        "win_rate": 15.12,
+        "net_pnl": "-398169.89",
+        "gross_profit": "94762.05",
+        "gross_loss": "-492931.94",
+        "profit_factor": 0.192,
+        "max_drawdown": "400051.1",
+        "avg_win": "517.83",
+        "avg_loss": "-479.97",
+        "expectancy": "-329.07",
+        "final_equity": "1830.11",
+        "total_return_pct": -99.542
+      },
+      "signals_long": 3694,
+      "signals_short": 4468,
+      "fees_total": "158527.78",
+      "pre_fee_pnl": "-239642.11"
+    },
+    "70/30": {
+      "metrics": {
+        "n_trades": 1255,
+        "win_rate": 15.38,
+        "net_pnl": "-399315.7",
+        "gross_profit": "98041.52",
+        "gross_loss": "-497357.22",
+        "profit_factor": 0.197,
+        "max_drawdown": "400197.16",
+        "avg_win": "507.99",
+        "avg_loss": "-468.32",
+        "expectancy": "-318.18",
+        "final_equity": "684.3",
+        "total_return_pct": -99.829
+      },
+      "signals_long": 3847,
+      "signals_short": 4509,
+      "fees_total": "161167.07",
+      "pre_fee_pnl": "-238148.63"
+    },
+    "30/70": {
+      "metrics": {
+        "n_trades": 1195,
+        "win_rate": 15.4,
+        "net_pnl": "-397864.51",
+        "gross_profit": "96393.55",
+        "gross_loss": "-494258.07",
+        "profit_factor": 0.195,
+        "max_drawdown": "399745.73",
+        "avg_win": "523.88",
+        "avg_loss": "-488.88",
+        "expectancy": "-332.94",
+        "final_equity": "2135.49",
+        "total_return_pct": -99.466
+      },
+      "signals_long": 3682,
+      "signals_short": 4587,
+      "fees_total": "160095.53",
+      "pre_fee_pnl": "-237768.98"
+    }
+  },
+  "by_side_100_0": {
+    "LONG": {
+      "n_trades": 558,
+      "win_rate": 13.44,
+      "net_pnl": "-182006.21",
+      "gross_profit": "57452.39",
+      "gross_loss": "-239458.6",
+      "profit_factor": 0.24,
+      "max_drawdown": "182006.21",
+      "avg_win": "766.03",
+      "avg_loss": "-495.77",
+      "expectancy": "-326.18",
+      "final_equity": "217993.79",
+      "total_return_pct": -45.502
+    },
+    "SHORT": {
+      "n_trades": 693,
+      "win_rate": 16.88,
+      "net_pnl": "-218011.61",
+      "gross_profit": "41664.59",
+      "gross_loss": "-259676.2",
+      "profit_factor": 0.16,
+      "max_drawdown": "219151.06",
+      "avg_win": "356.11",
+      "avg_loss": "-450.83",
+      "expectancy": "-314.59",
+      "final_equity": "181988.39",
+      "total_return_pct": -54.503
+    }
+  },
+  "walk_forward": [
+    {
+      "test_start": "2026-11-04 17:40:00+00:00",
+      "test_end": "2026-11-14 08:05:00+00:00",
+      "bars": 1690,
+      "n_trades": 201,
+      "win_rate": 12.94,
+      "net_pnl": "-223675.7528057970820030",
+      "profit_factor": 0.149,
+      "max_drawdown": "223675.7528057970820030"
+    },
+    {
+      "test_start": "2026-11-14 08:10:00+00:00",
+      "test_end": "2026-11-24 08:05:00+00:00",
+      "bars": 1690,
+      "n_trades": 179,
+      "win_rate": 19.55,
+      "net_pnl": "-147760.4487697709562520",
+      "profit_factor": 0.322,
+      "max_drawdown": "148106.4387697709562520"
+    },
+    {
+      "test_start": "2026-11-24 08:10:00+00:00",
+      "test_end": "2026-12-04 13:35:00+00:00",
+      "bars": 1690,
+      "n_trades": 190,
+      "win_rate": 17.89,
+      "net_pnl": "-187928.1905089153276540",
+      "profit_factor": 0.235,
+      "max_drawdown": "189451.9343189356575040"
+    },
+    {
+      "test_start": "2026-12-04 13:40:00+00:00",
+      "test_end": "2026-12-14 16:35:00+00:00",
+      "bars": 1690,
+      "n_trades": 168,
+      "win_rate": 14.29,
+      "net_pnl": "-175327.9952044377673450",
+      "profit_factor": 0.188,
+      "max_drawdown": "175932.9022560259471050"
+    },
+    {
+      "test_start": "2026-12-14 16:40:00+00:00",
+      "test_end": "2026-12-24 04:05:00+00:00",
+      "bars": 1690,
+      "n_trades": 174,
+      "win_rate": 17.24,
+      "net_pnl": "-155085.2757915140957890",
+      "profit_factor": 0.266,
+      "max_drawdown": "156807.8333189892149890"
+    }
+  ],
+  "ablation": [
+    {
+      "dropped": "vwap",
+      "n_trades": 1180,
+      "win_rate": 15.34,
+      "net_pnl": "-397521.1803329971678670",
+      "profit_factor": 0.188
+    },
+    {
+      "dropped": "ema_kama",
+      "n_trades": 1281,
+      "win_rate": 15.61,
+      "net_pnl": "-400024.1428401568301000",
+      "profit_factor": 0.203
+    },
+    {
+      "dropped": "cvd",
+      "n_trades": 1221,
+      "win_rate": 15.23,
+      "net_pnl": "-400010.2367874134381340",
+      "profit_factor": 0.199
+    },
+    {
+      "dropped": "rvol",
+      "n_trades": 1186,
+      "win_rate": 14.67,
+      "net_pnl": "-400029.6109366875541860",
+      "profit_factor": 0.194
+    },
+    {
+      "dropped": "adx_dmi",
+      "n_trades": 1255,
+      "win_rate": 15.7,
+      "net_pnl": "-400035.6691684179846300",
+      "profit_factor": 0.206
+    },
+    {
+      "dropped": "basis",
+      "n_trades": 1251,
+      "win_rate": 15.35,
+      "net_pnl": "-400017.8187867263616980",
+      "profit_factor": 0.199
+    },
+    {
+      "dropped": "breadth",
+      "n_trades": 1251,
+      "win_rate": 15.35,
+      "net_pnl": "-400017.8187867263616980",
+      "profit_factor": 0.199
+    }
+  ]
+}

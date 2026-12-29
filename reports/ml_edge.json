@@ -1,0 +1,86 @@
+{
+  "lightgbm": "LightGBM недоступен: ModuleNotFoundError",
+  "rows": [
+    {
+      "model": "Ridge(alpha=10)",
+      "period": "2024 train",
+      "n": 38309,
+      "ic": 0.1543,
+      "top_decile_net": 0.0644,
+      "top_n": 3830,
+      "baseline_net": -0.0894
+    },
+    {
+      "model": "Ridge(alpha=10)",
+      "period": "2025 validation",
+      "n": 47428,
+      "ic": 0.059,
+      "top_decile_net": 0.0,
+      "top_n": 4742,
+      "baseline_net": -0.0863
+    },
+    {
+      "model": "Ridge(alpha=10)",
+      "period": "2026 retrospective",
+      "n": 56558,
+      "ic": 0.0442,
+      "top_decile_net": -0.0451,
+      "top_n": 5655,
+      "baseline_net": -0.0996
+    },
+    {
+      "model": "Logistic(l2=1)",
+      "period": "2024 train",
+      "n": 38309,
+      "ic": 0.1308,
+      "top_decile_net": 0.0426,
+      "top_n": 3830,
+      "baseline_net": -0.0894
+    },
+    {
+      "model": "Logistic(l2=1)",
+      "period": "2025 validation",
+      "n": 47428,
+      "ic": 0.0568,
+      "top_decile_net": -0.0161,
+      "top_n": 4742,
+      "baseline_net": -0.0863
+    },
+    {
+      "model": "Logistic(l2=1)",
+      "period": "2026 retrospective",
+      "n": 56558,
+      "ic": 0.0541,
+      "top_decile_net": -0.0552,
+      "top_n": 5655,
+      "baseline_net": -0.0996
+    },
+    {
+      "model": "Quantile(tau=0.5)",
+      "period": "2024 train",
+      "n": 38309,
+      "ic": 0.1426,
+      "top_decile_net": 0.0592,
+      "top_n": 3830,
+      "baseline_net": -0.0894
+    },
+    {
+      "model": "Quantile(tau=0.5)",
+      "period": "2025 validation",
+      "n": 47428,
+      "ic": 0.0619,
+      "top_decile_net": -0.0184,
+      "top_n": 4742,
+      "baseline_net": -0.0863
+    },
+    {
+      "model": "Quantile(tau=0.5)",
+      "period": "2026 retrospective",
+      "n": 56558,
+      "ic": 0.0638,
+      "top_decile_net": -0.0386,
+      "top_n": 5655,
+      "baseline_net": -0.0996
+    }
+  ]
+}

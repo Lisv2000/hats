@@ -1,0 +1,84 @@
+{
+  "bars": 12677,
+  "period": [
+    "2026-10-15 05:50:00+00:00",
+    "2026-12-29 05:50:00+00:00"
+  ],
+  "stats": {
+    "SHORT": {
+      "n": 693,
+      "win_rate": 16.88,
+      "net": "-218011.6085218513833670",
+      "pf": 0.16,
+      "sharpe": -11.6,
+      "max_dd": "219151.0561782933461670"
+    },
+    "LONG": {
+      "n": 558,
+      "win_rate": 13.44,
+      "net": "-182006.2102648749783310",
+      "pf": 0.24,
+      "sharpe": -7.33,
+      "max_dd": "182006.2102648749783310"
+    }
+  },
+  "weights_before": {
+    "LONG": 0.5,
+    "SHORT": 0.5
+  },
+  "weights_after": {
+    "LONG": 0.507,
+    "SHORT": 0.493
+  },
+  "live_applied": false,
+  "params_accepted": false,
+  "suggestion": {
+    "best": {
+      "entry": 85.0,
+      "stop": 2.5,
+      "trail": 4.0
+    },
+    "best_net": "-124790.4912994139199290",
+    "current_net": "-400017.8187867263616980",
+    "accepted": false,
+    "reason": "best -124790.4912994139199290 vs current -400017.8187867263616980 (n/a (current <= 0))"
+  },
+  "grid_top5": [
+    {
+      "entry": 85.0,
+      "stop": 2.5,
+      "trail": 4.0,
+      "n": 190,
+      "net": "-124790.4912994139199290"
+    },
+    {
+      "entry": 85.0,
+      "stop": 1.5,
+      "trail": 4.0,
+      "n": 214,
+      "net": "-149418.3218934871609960"
+    },
+    {
+      "entry": 80.0,
+      "stop": 2.5,
+      "trail": 4.0,
+      "n": 243,
+      "net": "-163226.3275762609262550"
+    },
+    {
+      "entry": 85.0,
+      "stop": 2.5,
+      "trail": 3.0,
+      "n": 232,
+      "net": "-167691.5138476860692310"
+    },
+    {
+      "entry": 85.0,
+      "stop": 1.5,
+      "trail": 3.0,
+      "n": 251,
+      "net": "-206648.9976611498925060"
+    }
+  ],
+  "note": "suggestions only; live_applied=false; params uncalibrated, see backtest reports"
+}

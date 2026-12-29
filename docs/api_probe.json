@@ -1,0 +1,494 @@
+{
+  "probed_at_utc": "2026-12-29T05:03:19+00:00",
+  "accounts": [
+    {
+      "id": "2027138157",
+      "type": "ACCOUNT_TYPE_TINKOFF",
+      "status": "ACCOUNT_STATUS_OPEN",
+      "openedDate": "2026-08-15T00:00:00Z"
+    }
+  ],
+  "find_imoexf": [
+    {
+      "ticker": "IMOEXF",
+      "figi": "FUTIMOEXF000",
+      "classCode": "SPBFUT",
+      "instrumentKind": "INSTRUMENT_TYPE_FUTURES",
+      "apiTradeAvailableFlag": true,
+      "uid": "5bcff194-f10d-4314-b9ee-56b7fdb344fd"
+    }
+  ],
+  "futures_imoexf": [
+    {
+      "figi": "FUTIMOEXF000",
+      "ticker": "IMOEXF",
+      "classCode": "SPBFUT",
+      "lot": 1,
+      "basicAssetSize": {
+        "units": "10",
+        "nano": 0
+      },
+      "minPriceIncrement": {
+        "units": "0",
+        "nano": 500000000
+      },
+      "initialMarginOnBuy": {
+        "currency": "rub",
+        "units": "2172",
+        "nano": 150000000
+      },
+      "initialMarginOnSell": {
+        "currency": "rub",
+        "units": "2173",
+        "nano": 340000000
+      },
+      "expirationDate": "2099-12-31T00:00:00Z",
+      "firstTradeDate": "2023-11-13T21:00:00Z",
+      "tradingStatus": "SECURITY_TRADING_STATUS_NORMAL_TRADING",
+      "apiTradeAvailableFlag": true,
+      "shortEnabledFlag": true,
+      "dLong": null,
+      "dShort": null,
+      "countryOfRisk": "RU",
+      "currency": "rub",
+      "name": "IMOEXF Индекс МосБиржи"
+    }
+  ],
+  "figi_used": "FUTIMOEXF000",
+  "intervals_probe_20d": {
+    "1": {
+      "n": 1006,
+      "first": "2026-12-28T05:03:00",
+      "last": "2026-12-29T05:02:00",
+      "window_days": 1,
+      "spacing_min": [
+        1
+      ]
+    },
+    "2": {
+      "n": 325,
+      "first": "2026-12-27T06:55:00",
+      "last": "2026-12-29T05:00:00",
+      "window_days": 2,
+      "spacing_min": [
+        5,
+        10
+      ]
+    },
+    "3": {
+      "n": 1189,
+      "first": "2026-12-09T05:00:00",
+      "last": "2026-12-29T05:00:00",
+      "spacing_min": [
+        15
+      ]
+    },
+    "4": {
+      "n": 313,
+      "first": "2026-12-09T05:00:00",
+      "last": "2026-12-29T05:00:00",
+      "spacing_min": [
+        60,
+        420,
+        600
+      ]
+    },
+    "5": {
+      "n": 21,
+      "first": "2026-12-09T00:00:00",
+      "last": "2026-12-29T00:00:00",
+      "spacing_min": [
+        1440
+      ]
+    },
+    "6": {
+      "n": 507,
+      "first": "2026-12-28T05:02:00",
+      "last": "2026-12-29T05:02:00",
+      "window_days": 1,
+      "spacing_min": [
+        2
+      ]
+    },
+    "7": {
+      "n": 338,
+      "first": "2026-12-28T05:03:00",
+      "last": "2026-12-29T05:00:00",
+      "window_days": 1,
+      "spacing_min": [
+        3
+      ]
+    },
+    "8": {
+      "n": 165,
+      "first": "2026-12-27T06:50:00",
+      "last": "2026-12-29T05:00:00",
+      "window_days": 2,
+      "spacing_min": [
+        10,
+        720
+      ]
+    },
+    "9": {
+      "n": 605,
+      "first": "2026-12-09T05:00:00",
+      "last": "2026-12-29T05:00:00",
+      "spacing_min": [
+        30,
+        420
+      ]
+    },
+    "10": {
+      "n": 171,
+      "first": "2026-12-09T04:00:00",
+      "last": "2026-12-29T04:00:00",
+      "spacing_min": [
+        120,
+        360,
+        600,
+        720
+      ]
+    },
+    "11": {
+      "n": 103,
+      "first": "2026-12-09T04:00:00",
+      "last": "2026-12-29T04:00:00",
+      "spacing_min": [
+        240,
+        480,
+        720,
+        960
+      ]
+    },
+    "12": {
+      "n": 4,
+      "first": "2026-12-07T00:00:00",
+      "last": "2026-12-28T00:00:00",
+      "spacing_min": [
+        10080
+      ]
+    },
+    "13": {
+      "n": 1,
+      "first": "2026-12-01T00:00:00",
+      "last": "2026-12-01T00:00:00",
+      "spacing_min": []
+    }
+  },
+  "history_depth": {
+    "1min": {
+      "2013-06-10": false,
+      "2016-06-10": false,
+      "2019-06-10": false,
+      "2020-06-10": false,
+      "2021-06-10": false,
+      "2022-06-10": false,
+      "2023-01-10": false,
+      "2023-07-10": false,
+      "2023-11-01": false,
+      "2023-11-15": true,
+      "2024-01-10": true,
+      "2024-06-10": true,
+      "2025-06-10": true
+    },
+    "5min": {
+      "2013-06-10": false,
+      "2016-06-10": false,
+      "2019-06-10": false,
+      "2020-06-10": false,
+      "2021-06-10": false,
+      "2022-06-10": false,
+      "2023-01-10": false,
+      "2023-07-10": false,
+      "2023-11-01": false,
+      "2023-11-15": true,
+      "2024-01-10": true,
+      "2024-06-10": true,
+      "2025-06-10": true
+    },
+    "15min": {
+      "2013-06-10": false,
+      "2016-06-10": false,
+      "2019-06-10": false,
+      "2020-06-10": false,
+      "2021-06-10": false,
+      "2022-06-10": false,
+      "2023-01-10": false,
+      "2023-07-10": false,
+      "2023-11-01": false,
+      "2023-11-15": true,
+      "2024-01-10": true,
+      "2024-06-10": true,
+      "2025-06-10": true
+    },
+    "60min": {
+      "2013-06-10": false,
+      "2016-06-10": false,
+      "2019-06-10": false,
+      "2020-06-10": false,
+      "2021-06-10": false,
+      "2022-06-10": false,
+      "2023-01-10": false,
+      "2023-07-10": false,
+      "2023-11-01": false,
+      "2023-11-15": true,
+      "2024-01-10": true,
+      "2024-06-10": true,
+      "2025-06-10": true
+    },
+    "day": {
+      "2013-06-10": false,
+      "2016-06-10": false,
+      "2019-06-10": false,
+      "2020-06-10": false,
+      "2021-06-10": false,
+      "2022-06-10": false,
+      "2023-01-10": false,
+      "2023-07-10": false,
+      "2023-11-01": false,
+      "2023-11-15": true,
+      "2024-01-10": true,
+      "2024-06-10": true,
+      "2025-06-10": true
+    }
+  },
+  "last_prices": {
+    "lastPrices": [
+      {
+        "figi": "FUTIMOEXF000",
+        "price": {
+          "units": "2168",
+          "nano": 0
+        },
+        "time": "2026-12-29T05:02:31.964749038Z",
+        "ticker": "IMOEXF",
+        "classCode": "SPBFUT",
+        "instrumentUid": "5bcff194-f10d-4314-b9ee-56b7fdb344fd",
+        "lastPriceType": "LAST_PRICE_EXCHANGE"
+      }
+    ]
+  },
+  "order_book": {
+    "figi": "FUTIMOEXF000",
+    "depth": 5,
+    "bids": [
+      {
+        "price": {
+          "units": "2167",
+          "nano": 500000000
+        },
+        "quantity": "905"
+      },
+      {
+        "price": {
+          "units": "2167",
+          "nano": 0
+        },
+        "quantity": "1329"
+      },
+      {
+        "price": {
+          "units": "2166",
+          "nano": 500000000
+        },
+        "quantity": "1279"
+      },
+      {
+        "price": {
+          "units": "2166",
+          "nano": 0
+        },
+        "quantity": "2866"
+      },
+      {
+        "price": {
+          "units": "2165",
+          "nano": 500000000
+        },
+        "quantity": "1186"
+      }
+    ],
+    "asks": [
+      {
+        "price": {
+          "units": "2168",
+          "nano": 0
+        },
+        "quantity": "118"
+      },
+      {
+        "price": {
+          "units": "2168",
+          "nano": 500000000
+        },
+        "quantity": "1023"
+      },
+      {
+        "price": {
+          "units": "2169",
+          "nano": 0
+        },
+        "quantity": "1104"
+      },
+      {
+        "price": {
+          "units": "2169",
+          "nano": 500000000
+        },
+        "quantity": "2940"
+      },
+      {
+        "price": {
+          "units": "2170",
+          "nano": 0
+        },
+        "quantity": "4725"
+      }
+    ],
+    "lastPrice": {
+      "units": "2168",
+      "nano": 0
+    },
+    "closePrice": {
+      "units": "2162",
+      "nano": 0
+    },
+    "limitUp": {
+      "units": "2275",
+      "nano": 500000000
+    },
+    "limitDown": {
+      "units": "2058",
+      "nano": 500000000
+    },
+    "instrumentUid": "5bcff194-f10d-4314-b9ee-56b7fdb344fd",
+    "ticker": "IMOEXF",
+    "classCode": "SPBFUT",
+    "lastPriceTs": "2026-12-29T05:02:31.964749038Z",
+    "closePriceTs": "2026-12-28T20:50:00Z",
+    "orderbookTs": "2026-12-29T05:03:16.379Z",
+    "priceCurrency": "pt."
+  },
+  "trading_status": {
+    "figi": "FUTIMOEXF000",
+    "tradingStatus": "SECURITY_TRADING_STATUS_NORMAL_TRADING",
+    "limitOrderAvailableFlag": true,
+    "marketOrderAvailableFlag": true,
+    "apiTradeAvailableFlag": true,
+    "instrumentUid": "5bcff194-f10d-4314-b9ee-56b7fdb344fd",
+    "bestpriceOrderAvailableFlag": true,
+    "onlyBestPrice": false,
+    "ticker": "IMOEXF",
+    "classCode": "SPBFUT"
+  },
+  "account_id_used": "2027138157",
+  "orders": {
+    "n": 0,
+    "error": null
+  },
+  "stop_orders": {
+    "n": 2,
+    "error": null
+  },
+  "operations_dec": {
+    "n": 550,
+    "error": null
+  },
+  "portfolio": {
+    "positions": [
+      [
+        "BBG01MVSHPP3",
+        "SU26247RMFS5",
+        1.0
+      ],
+      [
+        "TCS00A10DQK7",
+        "RU000A10DQK7",
+        1.0
+      ],
+      [
+        "FUTUSDRUBF00",
+        "USDRUBF",
+        1.0
+      ],
+      [
+        "TCS70A106DL2",
+        "TMON@",
+        3100.0
+      ],
+      [
+        "TCS00A10B263",
+        "RU000A10B263",
+        1.0
+      ],
+      [
+        "BBG011FJ4HS6",
+        "SU26238RMFS4",
+        1.0
+      ],
+      [
+        "TCSM4600GTB3",
+        "RU000A10GTB3",
+        10.0
+      ],
+      [
+        "RUB000UTSTOM",
+        "RUB000UTSTOM",
+        20735.89
+      ]
+    ],
+    "error": null
+  },
+  "sandbox_accounts": {
+    "ok": true,
+    "n": 1,
+    "error": null,
+    "http": null
+  },
+  "imoex_components": {
+    "n": null,
+    "error": "Missing parameter: `id_type`"
+  },
+  "last_trades": {
+    "n": 1983,
+    "sample": [
+      {
+        "figi": "FUTIMOEXF000",
+        "direction": "TRADE_DIRECTION_SELL",
+        "price": {
+          "units": "2166",
+          "nano": 0
+        },
+        "quantity": "13",
+        "time": "2026-12-29T04:03:58.839423403Z",
+        "instrumentUid": "5bcff194-f10d-4314-b9ee-56b7fdb344fd",
+        "tradeSource": "TRADE_SOURCE_EXCHANGE",
+        "ticker": "IMOEXF",
+        "classCode": "SPBFUT"
+      },
+      {
+        "figi": "FUTIMOEXF000",
+        "direction": "TRADE_DIRECTION_SELL",
+        "price": {
+          "units": "2166",
+          "nano": 500000000
+        },
+        "quantity": "136",
+        "time": "2026-12-29T04:03:55.413854929Z",
+        "instrumentUid": "5bcff194-f10d-4314-b9ee-56b7fdb344fd",
+        "tradeSource": "TRADE_SOURCE_EXCHANGE",
+        "ticker": "IMOEXF",
+        "classCode": "SPBFUT"
+      }
+    ],
+    "error": null
+  },
+  "shares_total": {
+    "n": 1901,
+    "error": null
+  },
+  "weekend_2026_12_26": {
+    "n": 109,
+    "error": null
+  }
+}

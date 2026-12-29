@@ -1,0 +1,88 @@
+{
+  "version": "4.0",
+  "date": "2026-12-29",
+  "note": "H01-H13 tested in Phase 2-3 (NO EDGE); H14-H23 defined here, mostly DATA UNAVAILABLE",
+  "hypotheses": [
+    {
+      "id": "H14",
+      "name": "Futures/Index Lead-Lag",
+      "status": "DATA AVAILABLE, NOT FETCHED",
+      "needs": "IMOEX index candles",
+      "horizons": "1-24 bars M5"
+    },
+    {
+      "id": "H15",
+      "name": "Fair Basis Deviation",
+      "status": "DATA AVAILABLE, NOT FETCHED",
+      "needs": "IMOEX + IMOEXF",
+      "horizons": "1-48 bars"
+    },
+    {
+      "id": "H16",
+      "name": "Order Book Imbalance",
+      "status": "DATA UNAVAILABLE (history)",
+      "needs": "historical order book",
+      "horizons": "1-12 bars"
+    },
+    {
+      "id": "H17",
+      "name": "Trade Flow Imbalance",
+      "status": "PARTIAL (volume dir. only 2026)",
+      "needs": "tick trades with aggressor",
+      "horizons": "1-24 bars"
+    },
+    {
+      "id": "H18",
+      "name": "Market Breadth",
+      "status": "DATA UNAVAILABLE (history)",
+      "needs": "index constituents history",
+      "horizons": "1-48 bars"
+    },
+    {
+      "id": "H19",
+      "name": "Cross-Asset Momentum",
+      "status": "DATA AVAILABLE, NOT FETCHED",
+      "needs": "Si, RTS, USD/RUB",
+      "horizons": "12-48 bars"
+    },
+    {
+      "id": "H20",
+      "name": "Liquidity Regime",
+      "status": "PARTIAL (no spread)",
+      "needs": "spread/volume",
+      "horizons": "12-48 bars"
+    },
+    {
+      "id": "H21",
+      "name": "Options Levels",
+      "status": "DATA UNAVAILABLE",
+      "needs": "options open interest/strikes",
+      "horizons": "1-48 bars"
+    },
+    {
+      "id": "H22",
+      "name": "Quarterly Futures Expiration Effect",
+      "status": "DATA UNAVAILABLE",
+      "needs": "quarterly futures series",
+      "horizons": "1-24 bars"
+    },
+    {
+      "id": "H23",
+      "name": "Funding and Overnight Edge",
+      "status": "PARTIAL (no funding)",
+      "needs": "funding rate history",
+      "horizons": "NSO/EOS"
+    }
+  ],
+  "tested": {
+    "count": 312,
+    "positive_net": 8,
+    "min_p_one": 0.15265010862044687,
+    "verdict": "NO EDGE FOUND"
+  },
+  "ml": {
+    "verdict": "NO EDGE FOUND",
+    "ic_validation": 0.0619,
+    "top_decile_validation": 0.0
+  }
+}

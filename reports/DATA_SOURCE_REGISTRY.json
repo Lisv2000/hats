@@ -1,0 +1,116 @@
+{
+  "as_of": "2026-12-29",
+  "sources": [
+    {
+      "id": "t_invest_candles_imoexf",
+      "provider": "T-Invest REST",
+      "data": "IMOEXF 1m/5m/15m/1h/1d",
+      "status": "AVAILABLE",
+      "history_depth": "2023-11-15 .. now",
+      "frequency": "candles, polling",
+      "licence": "broker account token",
+      "quality": "OK; volumeBuy/volumeSell == 0 in 2023-2024, 60.6% 2025, 0% 2026"
+    },
+    {
+      "id": "t_invest_candles_imoex",
+      "provider": "T-Invest REST",
+      "data": "IMOEX index candles (figi BBG00KDWPPW2)",
+      "status": "AVAILABLE_NOT_FETCHED",
+      "history_depth": "unknown (probe needed)",
+      "frequency": "polling",
+      "licence": "broker account token",
+      "quality": "188 M5 bars/day per probe"
+    },
+    {
+      "id": "t_invest_orderbook",
+      "provider": "T-Invest REST",
+      "data": "GetOrderBook depth<=10 snapshots",
+      "status": "REALTIME_ONLY",
+      "history_depth": "none (no historical depth)",
+      "frequency": "polling",
+      "licence": "broker account token",
+      "quality": "OK for live microstructure; no history"
+    },
+    {
+      "id": "t_invest_last_trades",
+      "provider": "T-Invest REST",
+      "data": "GetLastTrades (direction, price, qty, time)",
+      "status": "SHORT_WINDOW",
+      "history_depth": "recent (probe: ~1983 trades / 6h)",
+      "frequency": "polling",
+      "licence": "broker account token",
+      "quality": "OK; not a tick history"
+    },
+    {
+      "id": "t_invest_accounts",
+      "provider": "T-Invest REST",
+      "data": "positions/portfolio/orders/stops",
+      "status": "AVAILABLE",
+      "history_depth": "current state",
+      "frequency": "polling",
+      "licence": "broker account token",
+      "quality": "OK (read-only)"
+    },
+    {
+      "id": "moex_iss_index_analytics",
+      "provider": "MOEX ISS",
+      "data": "IMOEX analytics/weights",
+      "status": "AVAILABLE",
+      "history_depth": "current weights (pagination)",
+      "frequency": "daily?",
+      "licence": "public",
+      "quality": "20 rows per page; historical weights not verified"
+    },
+    {
+      "id": "funding_rates",
+      "provider": "MOEX/ISS",
+      "data": "IMOEXF perpetual funding rate history",
+      "status": "DATA_UNAVAILABLE",
+      "history_depth": "n/a",
+      "frequency": "n/a",
+      "licence": "n/a",
+      "quality": "not provided by T-Invest; not verified on ISS"
+    },
+    {
+      "id": "dividend_adjustments",
+      "provider": "MOEX ISS",
+      "data": "dividends / index adjustments",
+      "status": "DATA_UNAVAILABLE",
+      "history_depth": "n/a",
+      "frequency": "n/a",
+      "licence": "public",
+      "quality": "not collected"
+    },
+    {
+      "id": "history_orderbook",
+      "provider": "n/a",
+      "data": "historical bid/ask, depth, spread",
+      "status": "DATA_UNAVAILABLE",
+      "history_depth": "none",
+      "frequency": "n/a",
+      "licence": "n/a",
+      "quality": "would require a recorder from now on"
+    },
+    {
+      "id": "index_constituents_history",
+      "provider": "MOEX ISS",
+      "data": "index composition history / weights history",
+      "status": "DATA_UNAVAILABLE",
+      "history_depth": "current snapshot only",
+      "frequency": "n/a",
+      "licence": "public",
+      "quality": "not verified"
+    },
+    {
+      "id": "other_assets",
+      "provider": "T-Invest",
+      "data": "Si, RTS, USD/RUB, shares for cross-asset research",
+      "status": "DATA_AVAILABLE_NOT_FETCHED",
+      "history_depth": "same as futures",
+      "frequency": "polling",
+      "licence": "broker account token",
+      "quality": "not fetched in this phase"
+    }
+  ],
+  "rule": "missing data are never replaced with synthetic values in production research"
+}
