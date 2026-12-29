@@ -12,6 +12,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+
 def ema(s: pd.Series, n: int) -> pd.Series:
     return s.ewm(span=n, adjust=False).mean()
 
@@ -35,15 +36,15 @@ def donchian(df: pd.DataFrame, n: int = 20) -> tuple[pd.Series, pd.Series]:
 
 
 def atr(df: pd.DataFrame, n: int = 14) -> pd.Series:
-    h, l, c = df["high"].astype(float), df["low"].astype(float), df["close"].astype(float)
+    hh_, lo_, c = df["high"].astype(float), df["low"].astype(float), df["close"].astype(float)
     pc = c.shift()
-    tr = pd.concat([h - l, (h - pc).abs(), (l - pc).abs()], axis=1).max(axis=1)
+    tr = pd.concat([hh_ - lo_, (hh_ - pc).abs(), (lo_ - pc).abs()], axis=1).max(axis=1)
     return tr.ewm(alpha=1 / n, adjust=False).mean()
 
 
 def adx(df: pd.DataFrame, n: int = 14):
-    h, l = df["high"].astype(float), df["low"].astype(float)
-    up, dn = h.diff(), -l.diff()
+    hh_, lo_ = df["high"].astype(float), df["low"].astype(float)
+    up, dn = hh_.diff(), -lo_.diff()
     plus = pd.Series(np.where((up > dn) & (up > 0), up, 0.0), index=df.index)
     minus = pd.Series(np.where((dn > up) & (dn > 0), dn, 0.0), index=df.index)
     tr = atr(df, n).replace(0, np.nan)
@@ -87,7 +88,7 @@ def s1_trend(df5: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
 
 
 def s2_breakout(df5: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
-    c, h, l, v = (df5[k].astype(float) for k in ("close", "high", "low", "volume"))
+    c, hh_, lo_, v = (df5[k].astype(float) for k in ("close", "high", "low", "volume"))
     hh, ll = donchian(df5, 20)
     a = atr(df5, 14)
     a_ma = a.rolling(50).mean()

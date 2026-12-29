@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 import sys
-from decimal import Decimal
 from dataclasses import asdict, is_dataclass
+from decimal import Decimal
 from pathlib import Path
 
 import numpy as np
@@ -37,11 +37,11 @@ def cfg_for(target_pct: float, avg_price: float, **over) -> BacktestConfig:
     from dataclasses import replace
     slip = 2 * TICK / avg_price
     comm = Decimal(str(round(max((target_pct - slip) / 2.0, 0.0), 8)))
-    opts = dict(commission_rate=comm, slippage_ticks=1, stop_atr=1.5, trail_atr=2.0,
-                entry_score=65.0, exit_score=75.0, starting_equity=Decimal("400000"),
-                risk_pct=1.0, max_quantity=40, max_drawdown_pct=10.0, max_daily_loss_pct=2.0,
-                max_weekly_loss_pct=5.0, go_per_contract=Decimal("2172"), add_min_profit_pct=0.25,
-                confirm_score=65.0, max_adds=1, cooldown_minutes=60.0)
+    opts = {"commission_rate": comm, "slippage_ticks": 1, "stop_atr": 1.5, "trail_atr": 2.0,
+                "entry_score": 65.0, "exit_score": 75.0, "starting_equity": Decimal("400000"),
+                "risk_pct": 1.0, "max_quantity": 40, "max_drawdown_pct": 10.0, "max_daily_loss_pct": 2.0,
+                "max_weekly_loss_pct": 5.0, "go_per_contract": Decimal("2172"), "add_min_profit_pct": 0.25,
+                "confirm_score": 65.0, "max_adds": 1, "cooldown_minutes": 60.0}
     opts.update(over)
     return replace(BacktestConfig(), **opts)
 
@@ -93,7 +93,7 @@ def svg(curves: dict[str, pd.Series], title: str, path: Path) -> None:
         step = max(1, len(v) // 700)
         xs = np.linspace(50, w - 20, len(v))
         pts = " ".join(f"{x:.1f},{30 + (h - 50) * (1 - (val - lo) / max(hi - lo, 1e-6)):.1f}"
-                       for x, val in zip(xs[::step], v[::step]))
+                       for x, val in zip(xs[::step], v[::step], strict=False))
         parts.append(f'<polyline fill="none" stroke="{colors[k % 4]}" stroke-width="1.2" points="{pts}"/>')
         parts.append(f'<text x="{w - 190}" y="{30 + 14 * k}" font-family="Arial" font-size="11" fill="{colors[k % 4]}">{nm}</text>')
     parts.append(f'<text x="6" y="34" font-family="Arial" font-size="10">{hi:.0f}</text>')
@@ -122,9 +122,9 @@ def main() -> None:
                 curves[name] = res.equity_curve if isinstance(res.equity_curve, pd.Series) else pd.Series(res.equity_curve)
     # ablation @0.09%: без доборов и без трейлинга
     cfg = cfg_for(0.0009, avg_price)
-    for label, over in (("Adaptive: no add", dict(max_adds=0)),
-                        ("Adaptive: no trail", dict(trail_atr=99.0)),
-                        ("S1: no add", dict(max_adds=0))):
+    for label, over in (("Adaptive: no add", {"max_adds": 0}),
+                        ("Adaptive: no trail", {"trail_atr": 99.0}),
+                        ("S1: no add", {"max_adds": 0})):
         lo, sh = variants["HATS Adaptive" if label.startswith("Adaptive") else "S1 Trend"]
         res = run_backtest(df, lo, sh, atr_s, cfg_for(0.0009, avg_price, **over),
                            confirm_long_score=conf_lo, confirm_short_score=conf_sh)
