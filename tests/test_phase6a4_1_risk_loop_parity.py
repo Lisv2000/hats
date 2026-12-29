@@ -120,8 +120,13 @@ def run_backtest_contour(bars: list[Candle], limit: dict[str, float] | None = No
     long_s = pd.Series([_signal_at(k)[0] for k in range(len(bars))], index=df.index)
     short_s = pd.Series(0.0, index=df.index)
     atr = pd.Series(2.0, index=df.index)
-    cfg = BacktestConfig(entry_score=65.0, exit_score=75.0, stop_atr=1.5, trail_atr=2.0, risk_pct=1.0,
+    app = tight_cfg()  # same config source as PaperLoop/LiveLoop
+    cfg = BacktestConfig(entry_score=float(app.scaling.entry_score), exit_score=75.0,
+                         stop_atr=float(app.risk.stop_loss_atr), trail_atr=float(app.risk.trailing_stop_atr),
+                         risk_pct=float(app.risk.max_trade_risk_pct),
                          max_quantity=40, commission_rate=Decimal("0.00025"), slippage_ticks=0,
+                         go_per_contract=INSTRUMENT.initial_margin_buy, margin_buffer=1.25,
+                         confirm_score=float(app.scaling.confirmation_score),
                          max_drawdown_pct=lim["max_drawdown_pct"], max_daily_loss_pct=lim["max_daily_loss_pct"],
                          max_weekly_loss_pct=lim["max_weekly_loss_pct"], cooldown_minutes=0)
     res = run_backtest(df, long_s, short_s, atr, cfg, trace=True)
