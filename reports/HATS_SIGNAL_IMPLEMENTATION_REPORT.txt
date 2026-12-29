@@ -1,0 +1,178 @@
+================================================================================
+HATS — ФАКТИЧЕСКАЯ РЕАЛИЗАЦИЯ ФОРМИРОВАНИЯ ТОРГОВЫХ СИГНАЛОВ
+Отчёт составлен по состоянию репозитория C:/Users/Vas/hats_opencode
+HEAD: 814d30d ("style(playbook): fix ruff findings")
+Дата: 2026-12-29
+Код не изменялся, исследования не запускались, holdout не открывался.
+================================================================================
+
+1. ПЕРЕЧЕНЬ ИНДИКАТОРОВ M5 И M15
+--------------------------------------------------------------------------------
+Взвешенный скор считается одной функцией для обоих ТФ; различаются только веса
+и сам DataFrame (M5 — вход, M15 — подтверждение добора).
+
+  src/hats/strategy/scoring.py:49-105  component_signals(df) — 7 компонентов:
+      vwap, ema_kama, cvd, rvol, adx_dmi, basis, breadth
+  src/hats/strategy/scoring.py:18-26  WEIGHTS_M5
+  src/hats/strategy/scoring.py:28-36  WEIGHTS_M15
+  src/hats/strategy/scoring.py:38     MANDATORY = (vwap, ema_kama, cvd, rvol, adx_dmi)
+  src/hats/strategy/scoring.py:39     OPTIONAL  = (basis, breadth)
+  src/hats/strategy/scoring.py:41-42  ENTRY_THRESHOLD = 65.0, CONFIRMATION_THRESHOLD = 75.0
+
+Точки входа в торговлю:
+  src/hats/app/paper_loop.py:100-103  default_m15_scores(df) -> (LONG, SHORT) по WEIGHTS_M15
+  src/hats/app/paper_loop.py:106-113  default_signal_fn(df) -> SignalSnapshot по WEIGHTS_M5
+  src/hats/app/live_loop.py:26-27, 87-88  те же дефолты для Live
+  В run_backtest встроенного скоринга нет — скоры передаются снаружи.
+
+2. ПАРАМЕТРЫ ИНДИКАТОРОВ (как реально считаются)
+--------------------------------------------------------------------------------
+  vwap      : сессионный VWAP, tp=(H+L+C)/3, Σ(tp*V)/ΣV, сброс по дате
+              technical.py:148-154; scoring.py:63-68
+              компонент = tanh((close - VWAP) / ATR14)
+  ema_kama  : EMA(span=9) - EMA(span=50), делится на ATR14, tanh
+              scoring.py:70-72   (KAMA не используется, несмотря на имя)
+  cvd       : cvd_proxy(volume_buy, volume_sell) = cumsum(buy - sell)
+              technical.py:164-168
+              если колонок нет: cumsum(sign(Δclose) * volume)  scoring.py:74-78
+              z = (CVD - mean60) / (3 * std60), tanh          scoring.py:79-81
+  rvol      : volume / mean(volume, 20, shift=1), clip 0..3   scoring.py:83-85
+              компонент = sign(Δclose) * (ratio - 1).clip(0,2)/2, clip ±1
+  adx_dmi   : ADX(14), +DI/-DI (14)                           technical.py:47-63
+              компонент = (PDI - MDI)/(PDI + MDI) * min(ADX,25)/25, clip ±1
+  basis     : -tanh(basis_zscore(basis, 60))                  intermarket.py:14-18
+              scoring.py:97-100  (опционален; при вызове без basis -> NaN)
+  breadth   : внешний ряд, clip ±1, расчёта в scoring нет     scoring.py:101-104
+  ATR       : ATR(14) — нормировщик всех компонентов, стоп, трейлинг
+              technical.py:27-31; trading_core.py:77-78
+
+3. ВЕСА
+--------------------------------------------------------------------------------
+  M5  (scoring.py:18-26): vwap 20, ema_kama 15, cvd 20, rvol 15,
+                          adx_dmi 5, basis 15, breadth 10
+  M15 (scoring.py:28-36): vwap 15, ema_kama 25, cvd 10, rvol 10,
+                          adx_dmi 25, basis 5, breadth 10
+
+  Веса ренормируются на доступные компоненты (scoring.py:121-125).
+  При вызове component_signals(df) без basis/breadth (paper_loop.py:102,107;
+  default_signal_fn для live) эти веса фактически не участвуют:
+  live/paper-дефолт работает на vwap + ema_kama + cvd + rvol + adx_dmi.
+
+4. ФОРМУЛЫ LONG SCORE И SHORT SCORE (scoring.py:108-130)
+--------------------------------------------------------------------------------
+  Для каждого компонента s ∈ [-1, +1]:
+      LONG:  m = (s + 1) / 2
+      SHORT: m = (1 - s) / 2
+  Score = 100 * Σ_j w_j * m_j / Σ_j w_j   по доступным j, round(2)
+  Если хотя бы один обязательный (vwap, ema_kama, cvd, rvol, adx_dmi) = NaN,
+  Score = NaN (scoring.py:126-129).
+
+  Следствие: при полном наборе LONG + SHORT = 100 (компоненты комплементарны).
+
+5. ОБЯЗАТЕЛЬНЫЕ ФИЛЬТРЫ И БЛОКИРУЮЩИЕ УСЛОВИЯ
+--------------------------------------------------------------------------------
+  - MANDATORY (scoring.py:38, 126-129): отсутствие любого компонента -> NaN;
+    в движке NaN подменяется на -1 (engine.py:281-282) -> входа нет.
+  - Порог входа entry_score = 65 (trading_core.py:79, 259-262).
+  - cooldown_minutes (trading_core.py:255-257).
+  - atr <= 0 или target < 2 -> HOLD (trading_core.py:263, 272).
+  - Размер позиции: size_target, риск 1% полного таргета (risk_pct_total=1.0,
+    trading_core.py:72, 238-250).
+  - Риск-гейты: risk.allows_entry() (engine.py:280), risk.allows_add() (:303),
+    kill switch (:270), оценка риска на каждом баре (:271).
+  - Добор (trading_core.py:292-311): adds_done < max_adds (1),
+    profit_pct > add_min_profit_pct (0.25%, прибыль в % — engine.py:310),
+    m15_score >= confirmation_score (75),
+    опциональные гейты add_confirm_timeout_min / add_max_distance_atr = None.
+  - Перенос стопа после добора: stop = max(stop, avg * (1 + 2*commission_rate))
+    (trading_core.py:312-315; вызов engine.py:224) — безубыток по комиссиям,
+    а не +0.05%, как в R1.
+  - В бэктесте добор включается только при заданном confirm_score
+    (engine.py:56, 136, 303); по умолчанию None -> доборы выключены.
+
+6. ФОРМУЛА EXIT SCORE
+--------------------------------------------------------------------------------
+  Отдельной функции "Exit Score" нет. Выход:
+    - по противоположному сигналу: opp >= cfg.exit_score (по умолчанию 75),
+      где opp — скор противоположной стороны M15-серии (если передана) либо M5:
+      engine.py:47, 294-299; при LONG+SHORT=100 эквивалентно LONG <= 25;
+    - по стопу: price <= stop (LONG) / >= stop (SHORT), trading_core.py:317-324;
+    - трейлинг: max(stop, high - 2*ATR) для LONG, min(stop, low + 2*ATR) для SHORT,
+      стоп только сужается (trading_core.py:281-289).
+
+7. ПРАВИЛА РАЗРЕШЕНИЯ ПРОТИВОРЕЧИВЫХ СИГНАЛОВ (trading_core.py:258-262)
+--------------------------------------------------------------------------------
+    if long_score >= 65 and (short_score < 65 or long_score >= short_score):
+        side = "LONG"
+    elif short_score >= 65:
+        side = "SHORT"
+  - оба >= 65 -> побеждает больший, при равенстве LONG;
+  - оба < 65 -> HOLD.
+
+8. КАКИЕ ИНДИКАТОРЫ РЕАЛЬНО РЕАЛИЗОВАНЫ
+--------------------------------------------------------------------------------
+  EMA         : да, technical.py:17; в скоре EMA9/EMA50 (scoring.py:70-72)
+  KAMA        : да, technical.py:109-128; в скоринге НЕТ (только research/features.py:110)
+  RSI         : да, technical.py:33-45; helper rsi_component (scoring.py:141-144)
+                в весах НЕТ
+  ADX/DI      : да, technical.py:47-63; в скоре да (adx_dmi)
+  VWAP        : да, technical.py:148-154; в скоре да
+  CVD         : да, technical.py:164-168; в скоре да (прокси buy-sell или sign*volume)
+  RVOL        : да, technical.py:169-173 + свой расчёт в скоре; да
+  SuperTrend  : да, technical.py:215-251; в скоринге НЕТ (только экспорт __init__.py:32)
+  ATR         : да, technical.py:27-31; нормировщик + стоп/трейлинг, не в весах
+  Basis Z     : да, intermarket.py:14-18; да, но только при передаче basis;
+                в дефолтном live/paper не передаётся
+  Breadth     : расчёта нет; вес 10, компонент внешний
+  Также есть, но не в скоре: macd, bollinger, keltner, donchian, choppiness,
+  roc, momentum, stochastic_rsi, anchored_vwap, volume_profile.
+
+9. КАКИЕ ИССЛЕДОВАНИЯ R1–R5 ИСПОЛЬЗОВАЛИ ЭТУ КОМБИНАЦИЮ
+--------------------------------------------------------------------------------
+  Ни одно. R1–R5 выполнялись в отдельном проекте C:/Users/Vas/hats_lab/v1
+  и использовали собственные упрощённые правила, а не scoring.py:
+    - R2/R3/R4: hats_lab/v1/r2.py:make_signals (EMA20/50 cross, MACD cross,
+      RSI 30/70, ADX>20+DI, ATR breakout, VWAP cross, Bollinger fade,
+      Donchian 20, HATS-proxy) и r3.py:patterns; весов нет;
+    - R5: ML-признаки r5.py:features (35 признаков), не скоринг;
+    - R1: "HATS proxy" с добором 50/50 и порогом +0.25%
+      (hats_lab/v1/lab.py: ADD_MIN_PROFIT=0.0025, ADD_MIN_BARS=3),
+      но без M15-весов, без basis/breadth/CVD и без безубытка;
+    - архитектура 50/50/+0.25%/безубыток проверялась в скриптах репозитория
+      (scripts/backtest_demo.py, backtest_variants.py, adaptive_review.py —
+      используют component_signals + WEIGHTS_M5), но эта комбинация индикаторов
+      и весов в R1–R5 не тестировалась.
+
+ТАБЛИЦА
+--------------------------------------------------------------------------------
+Индикатор        | Параметры M5                        | Вес M5 | Параметры M15      | Вес M15 | Реализован            | Протестирован (R1-R5)
+-----------------+-------------------------------------+--------+--------------------+---------+-----------------------+----------------------
+VWAP             | сессионный, tp=HLC/3; tanh(C-VW)/ATR|   20   | то же              |   15    | да                    | нет (R2: VWAP cross)
+EMA (ema_kama)   | EMA9 vs EMA50 /ATR14, tanh          |   15   | EMA9 vs EMA50      |   25    | да                    | нет
+KAMA             | 10/2/30 (technical.py:109)          |   -    | -                  |   -     | да                    | нет
+CVD              | cumsum(buy-sell); z=(x-mean60)/(3σ) |   20   | то же              |   10    | да                    | нет
+RVOL             | vol/mean(vol,20,shift1), clip 0..3  |   15   | то же              |   10    | да                    | нет
+ADX/DI           | ADX14/DI14; (PDI-MDI)/(PDI+MDI)*..  |    5   | ADX14/DI14         |   25    | да                    | нет
+Basis Z          | z-score 60 баров, -tanh             |  15*   | то же              |   5*    | да                    | нет
+Breadth          | внешний ряд, clip ±1                |  10*   | внешний            |   10*   | частично (нет расчёта)| нет
+RSI              | RSI14; helper (50-RSI)/50           |   -    | -                  |   -     | да                    | нет (R2: RSI 30/70)
+ATR              | ATR14                               |   -    | ATR14              |   -     | да                    | нет
+SuperTrend       | technical.py:215                    |   -    | -                  |   -     | да, не используется   | нет
+MACD/Bollinger/  | есть (technical.py)                 |   -    | -                  |   -     | да, не в скоре        | R2–R4 отдельные правила
+Donchian/Chopp.  |                                     |        |                    |         |                       |
+
+  * в дефолтном вызове component_signals(df) без basis/breadth эти веса
+    отбрасываются ренормировкой: live/paper фактически на vwap+ema_kama+cvd+rvol+adx_dmi.
+
+ЧТО ОТСУТСТВУЕТ ПРЯМО
+--------------------------------------------------------------------------------
+  - Отдельного Exit Score как функции нет (только порог exit_score=75).
+  - KAMA и SuperTrend реализованы, но в скоринге не участвуют.
+  - RSI — не в весах; breadth — нет расчёта, только вес.
+  - 50/50 + добор +0.25% + безубыток реализованы в ядре
+    (trading_core.py:274-275, 292-315; engine.py:300-313, 224),
+    но ни одно из R1–R5 не проверяло именно эту комбинацию индикаторов и весов.
+
+================================================================================
+Конец отчёта
+================================================================================

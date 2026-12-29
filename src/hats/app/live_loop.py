@@ -313,6 +313,7 @@ class LiveLoop:
         else:
             prot["qty"] = qty
             prot["stop"] = str(stop)
+        prot = self._state.get("protective")  # re-read: record may have just been created ACTIVE
         if qty != 0 and (not isinstance(prot, dict) or prot.get("state") != "ACTIVE"):
             self._risk.set_restriction("PROTECTIVE_MISSING", "no active protective stop")
         else:
