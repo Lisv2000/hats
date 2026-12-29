@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import numpy as np
@@ -57,6 +57,7 @@ class BacktestConfig:
     confirm_score: float | None = None  # M15-confirmation threshold; None -> adds disabled
     max_adds: int = 1
     cooldown_minutes: float = 0.0
+    bar_minutes: int = 5  # input index contains bar OPEN timestamps
 
 
 @dataclass
@@ -113,6 +114,8 @@ def run_backtest(
     trace: bool = False,
 ) -> BacktestResult:
     cfg = cfg or BacktestConfig()
+    if cfg.bar_minutes <= 0:
+        raise ValueError("bar_minutes must be positive")
     n = len(df)
     if n == 0:
         return BacktestResult(starting_equity=cfg.starting_equity, final_equity=cfg.starting_equity)
@@ -167,11 +170,31 @@ def run_backtest(
     last_exit_ts: datetime | None = None
 
     state_log: list[dict[str, str]] = []
+    emergency = False  # last observed close-phase kill-switch state
 
-    def _snap(phase: str, ts: datetime, bar_close: Decimal) -> None:
+    def _evaluate_risk(equity: Decimal, event_ts: datetime, *, emergency: bool,
+                       attempt_recovery: bool) -> RiskState:
+        nonlocal cur_day, cur_week, day_anchor, week_anchor, peak, halted
+        event_ts = event_ts.astimezone(UTC) if event_ts.tzinfo is not None else event_ts.replace(tzinfo=UTC)
+        day_key, week_key = event_ts.date(), event_ts.strftime("%G-%V")
+        if cur_day != day_key:
+            cur_day, day_anchor = day_key, equity
+        if cur_week != week_key:
+            cur_week, week_anchor = week_key, equity
+        peak = max(peak, equity)
+        state = risk.evaluate(equity=equity, peak=peak, day_start=day_anchor, week_start=week_anchor,
+                              emergency=emergency, ts=event_ts)
+        if attempt_recovery and state in (RiskState.RESTRICTED, RiskState.HALT) and not emergency:
+            state = risk.request_automatic_recovery(event_ts)
+        if state in (RiskState.HALT, RiskState.EMERGENCY):
+            halted = True
+        return state
+
+    def _snap(phase: str, ts: datetime, bar_close: Decimal, *, event_ts: datetime | None = None) -> None:
         if trace:
             fin = ledger.financials(bar_close)
-            state_log.append({"phase": phase, "ts": ts.isoformat(), "psm": str(psm.state),
+            state_log.append({"phase": phase, "ts": ts.isoformat(), "event_ts": (event_ts or ts).isoformat(),
+                              "psm": str(psm.state),
                               "risk": str(risk.state), "qty": str(ledger.qty), "avg": str(ledger.avg_price),
                               "realized": str(ledger.realized), "fees": str(ledger.fees),
                               "stop": "" if stop is None else str(stop),
@@ -198,6 +221,7 @@ def run_backtest(
     for i in range(n):
         ts = idx[i].to_pydatetime()
         bar = Bar(ts, _D(o[i]), _D(h[i]), _D(lo[i]), _D(c[i]))
+        close_ts = ts + timedelta(minutes=cfg.bar_minutes)
 
         # 1) execute the decision formed at the previous bar close
         if pending is not None:
@@ -230,8 +254,10 @@ def run_backtest(
                 target = 0
                 psm.pending = None
 
-        if pending is None and fills and fills[-1].ts == ts and fills[-1].action is not Action.EXIT and trace:
-            _snap("after_fill", ts, bar.close)
+            # Value an opening execution at the observed open, not the future bar close.
+            _evaluate_risk(ledger.equity(bar.open), ts, emergency=emergency, attempt_recovery=False)
+            if dec.action is not Action.EXIT:
+                _snap("after_fill", ts, bar.open)
 
         # 2) stop check on the current bar (hit by low/high, fill at stop or gap open)
         if ledger.qty != 0 and stop is not None and side:
@@ -259,21 +285,8 @@ def run_backtest(
 
         # 4) mark-to-market, risk state, decisions at the bar close
         mtm = ledger.equity(bar.close)
-        day_key = ts.date()
-        week_key = ts.strftime("%G-%V")
-        if cur_day != day_key:
-            cur_day, day_anchor = day_key, mtm
-        if cur_week != week_key:
-            cur_week, week_anchor = week_key, mtm
-        if mtm > peak:
-            peak = mtm
         emergency = bool(kill_switch(i)) if kill_switch is not None else False
-        state = risk.evaluate(equity=mtm, peak=peak, day_start=day_anchor, week_start=week_anchor,
-                             emergency=emergency, ts=ts)
-        if state in (RiskState.RESTRICTED, RiskState.HALT) and not emergency:
-            state = risk.request_recovery(ts, conditions_ok=True)
-        if state in (RiskState.HALT, RiskState.EMERGENCY):
-            halted = True
+        _evaluate_risk(mtm, close_ts, emergency=emergency, attempt_recovery=True)
 
         if pending is None:
             if ledger.qty == 0:
@@ -313,7 +326,7 @@ def run_backtest(
                             psm.on_decision(dec)
                             pending = dec
 
-        _snap("end_bar", ts, bar.close)
+        _snap("end_bar", ts, bar.close, event_ts=close_ts)
         if i >= 1:
             eq_points.append(float(mtm))
 

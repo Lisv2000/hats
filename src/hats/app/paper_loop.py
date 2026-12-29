@@ -5,7 +5,7 @@ The loop no longer implements entry/add/stop/trailing/PnL logic itself:
 - PortfolioLedger       -> the only source of position and money state (qty, avg price, realized, fees, equity)
 - PositionStateMachine  -> FLAT / ENTRY_PENDING / POSITION_50 / ADD_PENDING / POSITION_100 / EXIT_PENDING
 - RiskStateMachine      -> NORMAL / RESTRICTED / HALT / EMERGENCY with persisted anchors
-- PaperFillAdapter      -> FillEvent for every broker fill (fee model), idempotent by fill_id
+- Confirmed broker fill -> FillEvent with actual quantity, price, fee and fill_id
 
 The broker (PaperBroker) is only the execution venue: it receives market orders and returns fills.
 Signals are computed on CLOSED candles only. No LIVE path exists in this module.
@@ -27,17 +27,17 @@ from uuid import uuid4
 import pandas as pd
 
 from hats.app.control import ControlFile, ControlState
+from hats.broker.base import BrokerUnavailableError
 from hats.broker.paper import DEFAULT_COMMISSION_RATE, PaperBroker
 from hats.core.clock import Clock
 from hats.core.config import AppConfig
 from hats.core.logging import log_event
-from hats.core.models import Candle, OrderRequest, OrderType, Position, Side, Timeframe
+from hats.core.models import Candle, OrderRequest, OrderStatus, OrderType, Position, Side, Timeframe
 from hats.core.trading_core import (
     Action,
     CoreConfig,
     Decision,
     FillEvent,
-    PaperFillAdapter,
     PortfolioLedger,
     PositionState,
     PositionStateMachine,
@@ -143,7 +143,6 @@ class PaperLoop:
         # Unified core objects; configuration is refreshed on every cycle (GO depends on the instrument).
         self._core_cfg = self._build_core_cfg(go=None)
         self._engine = TradeDecisionEngine(self._core_cfg)
-        self._adapter = PaperFillAdapter(self._core_cfg, slippage_ticks=0)  # the broker applies its own slippage
         self._ledger = PortfolioLedger(self._core_cfg, starting_equity=self._settings.starting_equity)
         self._psm = PositionStateMachine()
         self._risk = RiskStateMachine(
@@ -349,10 +348,18 @@ class PaperLoop:
             client_order_id=f"{decision.action.value.lower()}-{uuid4().hex}", symbol=self._settings.symbol,
             side=order_side, order_type=OrderType.MARKET, quantity=decision.qty))
         fills = self._store.fills_for_order(order.order_id)
-        fill_px = fills[-1].price if fills else await self._broker.get_last_price(self._settings.symbol)
+        # PaperBroker's market-order contract is exactly one synchronous full fill.
+        # Never invent a full fill, price or fee if that contract is violated.
+        if (order.status is not OrderStatus.FILLED or len(fills) != 1
+                or fills[0].quantity != decision.qty or fills[0].side is not order_side):
+            self._state["reconcile_required"] = True
+            self._risk.set_restriction("UNRESOLVED_ORDER", "paper fill missing or incomplete", ts=now)
+            self._persist()
+            raise RuntimeError("paper order requires reconciliation: missing or incomplete fill")
+        confirmed = fills[0]
         self._psm.on_decision(decision)
-        fill = self._adapter.fill_at(decision, fill_px, now, kind)
-        fill = replace(fill, fill_id=f"{order.order_id}|{fill.fill_id}")
+        fill = FillEvent(confirmed.ts, decision.side, decision.action, int(confirmed.quantity),
+                         confirmed.price, confirmed.commission, kind, confirmed.fill_id)
         self._ledger.apply_fill(fill)
         self._psm.on_fill(fill, self._ledger)
         if not any(f.fill_id == fill.fill_id for f in self._fills):
@@ -413,7 +420,6 @@ class PaperLoop:
         self._core_cfg = self._build_core_cfg(go=instrument.initial_margin_buy)
         self._core_cfg = replace(self._core_cfg, point_value=instrument.point_value)
         self._engine = TradeDecisionEngine(self._core_cfg)
-        self._adapter = PaperFillAdapter(self._core_cfg, slippage_ticks=0)
         self._ledger.cfg = self._core_cfg
 
         m15_pair: tuple[float, float] | None
@@ -431,6 +437,13 @@ class PaperLoop:
             self._persist()
             return {"action": "reconcile_required", "broker_qty": broker_qty, "ledger_qty": int(self._ledger.qty)}
         self._risk.confirm_reconciliation()
+        if "BROKER_UNAVAILABLE" in self._risk.active_restrictions():
+            try:
+                await self._broker.get_last_price(self._settings.symbol)
+            except BrokerUnavailableError:
+                pass
+            else:
+                self._risk.clear_restriction("BROKER_UNAVAILABLE")
 
         bar = closed[-1]
         last_close = Decimal(str(bar.close))
@@ -440,19 +453,10 @@ class PaperLoop:
         control = self._control.read() if self._control is not None else ControlState()
 
         equity = self._ledger.equity(last_close)
-        # anchors must exist before any decision/fill, otherwise the day start is fixed
-        # after the first fill (post-fee equity) and daily_loss diverges from the backtest
-        self._refresh_anchors(now, equity)
         self._store.add_equity(now, equity, "paper_loop")
         emergency = control.emergency_close or self._kill.tripped
 
-        def _sync_metrics(eq_now: Decimal) -> None:
-            self._refresh_anchors(now, eq_now)
-            self._risk.refresh_metrics(equity=eq_now,
-                                       day_start=Decimal(str(self._state.get("day_start_equity", eq_now))),
-                                       week_start=Decimal(str(self._state.get("week_start_equity", eq_now))))
-
-        def _apply_risk(eq_now: Decimal) -> RiskState:
+        def _apply_risk(eq_now: Decimal, *, attempt_recovery: bool = True) -> RiskState:
             """Evaluate risk on ACTUAL market equity (never on an assumed stop price)."""
             self._refresh_anchors(now, eq_now)
             st_r = self._risk.evaluate(equity=eq_now, peak=Decimal(str(st["peak_equity"])),
@@ -460,9 +464,21 @@ class PaperLoop:
                                        week_start=Decimal(str(st["week_start_equity"])), emergency=emergency, ts=now)
             if st_r is RiskState.EMERGENCY and not emergency:
                 st_r = self._risk.clear_emergency(now, approved=True)
-            if st_r in (RiskState.RESTRICTED, RiskState.HALT) and not emergency:
-                st_r = self._risk.request_recovery(now, conditions_ok=not bool(st.get("reconcile_required")))
+            if attempt_recovery and st_r in (RiskState.RESTRICTED, RiskState.HALT) and not emergency:
+                st_r = self._risk.request_automatic_recovery(
+                    now, conditions_ok=not bool(st.get("reconcile_required"))
+                    and not self._risk.has_critical_restriction())
             return st_r
+
+        async def _post_fill_risk(fallback: Decimal) -> None:
+            # Include slippage versus the current quote. On quote failure persist
+            # the confirmed execution and fail closed to any further risk increase.
+            try:
+                mark = await self._broker.get_last_price(self._settings.symbol)
+            except BrokerUnavailableError:
+                self._risk.set_restriction("BROKER_UNAVAILABLE", "post-fill quote unavailable", ts=now)
+                mark = fallback
+            _apply_risk(self._ledger.equity(mark), attempt_recovery=False)
 
         qty = int(self._ledger.qty)
 
@@ -503,6 +519,8 @@ class PaperLoop:
             stop = self._engine.trail_stop(side=side, stop=stop, high=bar_high, low=bar_low, atr=snap.atr)
             st["stop"] = str(stop)
 
+            risk_state = _apply_risk(self._ledger.equity(last_close))
+
             # 2) opposite M15 confirmation
             if m15_pair is not None and self._settings.exit_on_opposite_m15:
                 opp_score = m15_pair[1] if side == "LONG" else m15_pair[0]
@@ -510,7 +528,7 @@ class PaperLoop:
                     dec = Decision(Action.EXIT, side=side, qty=abs(qty), reason="opposite")
                     fill = await self._execute(dec, None, now)
                     self._reset_position(now)
-                    _apply_risk(self._ledger.equity(last_close))
+                    _apply_risk(self._ledger.equity(last_close), attempt_recovery=False)
                     self._persist()
                     return {"action": "exit_opposite", "side": side, "qty": abs(qty), "price": str(fill.price),
                             "score_m15": round(opp_score, 1)}
@@ -532,13 +550,13 @@ class PaperLoop:
                     be = self._engine.stop_after_add(side=side, avg_price=self._ledger.avg_price)
                     stop = max(stop, be) if side == "LONG" else min(stop, be)
                     st["stop"] = str(stop)
+                    await _post_fill_risk(fill.price)
                     self._persist()
                     return {"action": "added", "side": side, "qty": dec.qty, "price": str(fill.price),
                             "avg": str(round(self._ledger.avg_price, 4)), "stop": str(stop),
                             "profit_pct": round(float(profit), 3)}
 
             st["stop"] = str(stop)
-            risk_state = _apply_risk(self._ledger.equity(last_close))
             self._persist()
             return {"action": "hold", "side": side, "qty": abs(qty), "stop": str(stop), "equity": str(equity),
                     "risk_state": risk_state.value}
@@ -570,7 +588,7 @@ class PaperLoop:
         st["stop"] = str(dec.stop_price)
         st["opened_at"] = now.isoformat()
         st["side"] = dec.side
-        _sync_metrics(self._ledger.equity(last_close))
+        await _post_fill_risk(fill.price)
         self._persist()
         return {"action": "opened", "side": dec.side, "qty": dec.qty, "target": dec.target_qty,
                 "entry": str(fill.price), "stop": str(dec.stop_price), "atr": str(snap.atr)}

@@ -8,6 +8,7 @@ Rules:
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -267,13 +268,13 @@ class TradeDecisionEngine:
         _t0 = target
         if size_cap is not None:
             target = min(target, max(int(size_cap), 0))
-        import os
-        if os.environ.get("HATS_ENTRY_TRACE"):
-            print(f"[entry_trace] px={price} atr={atr} target_before={_t0} size_cap={size_cap} "
-                  f"target_after={target} first={target // 2} max_qty={self.cfg.max_quantity} "
-                  f"risk_mult={size_multiplier}")
+        target_after_cap = target
         if size_multiplier != 1.0:
             target = int(target * size_multiplier)
+        if os.environ.get("HATS_ENTRY_TRACE"):
+            print(f"[entry_trace] px={price} atr={atr} target_before={_t0} size_cap={size_cap} "
+                  f"target_after_cap={target_after_cap} target_final={target} first={target // 2} "
+                  f"max_qty={self.cfg.max_quantity} risk_mult={size_multiplier}")
         if target < 2:
             return Decision(Action.HOLD, reason="target<2")
         first = target // 2

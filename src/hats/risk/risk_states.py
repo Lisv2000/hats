@@ -297,8 +297,8 @@ class RiskStateMachine:
                         week_start: Decimal | None = None, ts: datetime | None = None) -> None:
         """Revalue equity/peaks/anchors WITHOUT transitions or counter changes.
 
-        Called by the loops right after a fill so the published metrics match the
-        realised equity; limit violations are still processed by the next evaluate().
+        For diagnostics only: callers must use evaluate() before authorizing new
+        risk or persisting a newly executed order, so limit violations are processed.
         """
         self.equity = equity
         if equity > self.lifetime_peak:
@@ -398,7 +398,6 @@ class RiskStateMachine:
                 return self._transition(RiskState.RESTRICTED, "recovery_failed_loss_budget", ts)
             # completion needs evidence of recovery, not only elapsed time:
             # equity must have improved by recovery_progress_min_pct since the recovery start,
-            # OR the lifetime drawdown itself must be back below the exit threshold
             progress_ok = self.recovery_progress_pct() >= self.policy.recovery_progress_min_pct
             if (ts is not None and self.recovery_since is not None
                     and dd_epoch <= self.policy.recovery_exit_dd_pct
@@ -434,6 +433,13 @@ class RiskStateMachine:
         self.recovery_since = None
         self.recovery_start_equity = None
         return self.epoch_id
+
+    def request_automatic_recovery(self, now: datetime, *, conditions_ok: bool = True) -> RiskState:
+        """Do not spend automatic recovery attempts while a financial limit still binds."""
+        if (self.daily_loss_pct() >= self.policy.max_daily_loss_pct
+                or self.weekly_loss_pct() >= self.policy.max_weekly_loss_pct):
+            return self.state
+        return self.request_recovery(now, conditions_ok=conditions_ok)
 
     def request_recovery(self, now: datetime, *, conditions_ok: bool = True,
                          manual_epoch_approved: bool = False) -> RiskState:

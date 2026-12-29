@@ -407,28 +407,29 @@ class LiveLoop:
         bar_high = Decimal(str(bar.high))
         bar_low = Decimal(str(bar.low))
         equity = self._ledger.equity(bar_close)
-        # anchors must exist before the first decision; otherwise the day start is taken
-        # after the first fill (post-fee equity) and daily_loss diverges from PaperLoop
-        self._refresh_anchors(now, equity)
         control = self._control.read() if self._control is not None else ControlState()
         emergency = control.emergency_close or self._kill.tripped
 
-        def _sync_metrics(eq_now: Decimal) -> None:
-            self._refresh_anchors(now, eq_now)
-            self._risk.refresh_metrics(equity=eq_now,
-                                       day_start=Decimal(str(self._state.get("day_start_equity", eq_now))),
-                                       week_start=Decimal(str(self._state.get("week_start_equity", eq_now))))
-
-        def _apply_risk(eq_now: Decimal) -> RiskState:
+        def _apply_risk(eq_now: Decimal, *, attempt_recovery: bool = True) -> RiskState:
             """Evaluate risk on ACTUAL market equity (never on an assumed stop price)."""
             self._refresh_anchors(now, eq_now)
             st_r = self._risk.evaluate(equity=eq_now, peak=Decimal(str(st["peak_equity"])),
                                        day_start=Decimal(str(st["day_start_equity"])),
                                        week_start=Decimal(str(st["week_start_equity"])), emergency=emergency, ts=now)
-            if st_r in (RiskState.RESTRICTED, RiskState.HALT) and not emergency:
-                st_r = self._risk.request_recovery(
+            if attempt_recovery and st_r in (RiskState.RESTRICTED, RiskState.HALT) and not emergency:
+                st_r = self._risk.request_automatic_recovery(
                     now, conditions_ok=not self._risk.has_critical_restriction())
             return st_r
+
+        async def _post_fill_risk() -> None:
+            try:
+                mark = await self._broker.get_last_price(self._settings.symbol)
+            except BrokerUnavailableError:
+                # Preserve the confirmed fill/trackers even when the quote feed
+                # fails after order execution. Block new risk until data recover.
+                self._risk.set_restriction("BROKER_UNAVAILABLE", "post-fill quote unavailable", ts=now)
+                mark = self._fills[-1].price if self._fills else bar_close
+            _apply_risk(self._ledger.equity(mark), attempt_recovery=False)
 
         qty = int(self._ledger.qty)
 
@@ -469,13 +470,15 @@ class LiveLoop:
             st["stop"] = str(stop)
             self._protective_sync()
 
+            risk_state = _apply_risk(self._ledger.equity(bar_close))
+
             if m15_pair is not None:
                 opp = m15_pair[1] if side == "LONG" else m15_pair[0]
                 if opp >= float(self._cfg.scaling.confirmation_score):
                     dec = Decision(Action.EXIT, side=side, qty=abs(qty), reason="opposite")
                     await self._send(dec, "EXIT", now)
                     self._after_close(now)
-                    _apply_risk(self._ledger.equity(bar_close))
+                    _apply_risk(self._ledger.equity(bar_close), attempt_recovery=False)
                     self._persist()
                     return {"action": "exit_opposite", "side": side, "qty": abs(qty)}
                 if self._psm.state is PositionState.POSITION_50 and self._risk.allows_add():
@@ -498,23 +501,21 @@ class LiveLoop:
                             cur = Decimal(str(st["stop"]))
                             st["stop"] = str(max(cur, be) if side == "LONG" else min(cur, be))
                             self._protective_sync()
+                        await _post_fill_risk()
                         self._persist()
                         return {"action": "added", "side": side, "qty": dec.qty}
-            risk_state = _apply_risk(self._ledger.equity(bar_close))
             self._persist()
             return {"action": "hold", "side": side, "qty": abs(qty), "stop": st["stop"], "equity": str(equity),
                     "risk_state": risk_state.value}
 
-        # 5) flat: gates
+        # 5) flat: risk must be evaluated before the entry gate
+        _apply_risk(self._ledger.equity(bar_close))
         if not go_ok:
             self._persist()
             return {"action": "blocked", "reason": "go_unknown"}
         if not self._risk.allows_entry():
             self._persist()
             return {"action": "blocked", "reason": f"risk_state={self._risk.state.value}"}
-        if not go_ok:
-            self._persist()
-            return {"action": "blocked", "reason": "go_unknown"}
         long_s = snap.long_score if (self._cfg.trading.allow_long and control.allow_long) else -1.0
         short_s = snap.short_score if (self._cfg.trading.allow_short and control.allow_short) else -1.0
         dec = self._engine.entry(long_score=long_s, short_score=short_s, price=bar_close, atr=snap.atr,
@@ -543,7 +544,7 @@ class LiveLoop:
         st["opened_at"] = now.isoformat()
         st["side"] = dec.side
         self._protective_sync()
-        _sync_metrics(self._ledger.equity(bar_close))
+        await _post_fill_risk()
         self._persist()
         return {"action": "opened", "side": dec.side, "qty": dec.qty, "target": dec.target_qty,
                 "stop": str(dec.stop_price)}
