@@ -11,7 +11,7 @@ import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import timezone, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -407,6 +407,9 @@ class LiveLoop:
         bar_high = Decimal(str(bar.high))
         bar_low = Decimal(str(bar.low))
         equity = self._ledger.equity(bar_close)
+        # anchors must exist before the first decision; otherwise the day start is taken
+        # after the first fill (post-fee equity) and daily_loss diverges from PaperLoop
+        self._refresh_anchors(now, equity)
         control = self._control.read() if self._control is not None else ControlState()
         emergency = control.emergency_close or self._kill.tripped
 
@@ -557,8 +560,9 @@ class LiveLoop:
 
     def _refresh_anchors(self, now: datetime, equity: Decimal) -> None:
         st = self._state
-        today = now.date().isoformat()
-        iso = now.isocalendar()
+        utc_now = now.astimezone(timezone.utc)  # day/week keys must match the backtest (UTC bar time)
+        today = utc_now.date().isoformat()
+        iso = utc_now.isocalendar()
         week = f"{iso[0]}-{iso[1]:02d}"
         if st.get("day") != today:
             st["day"] = today

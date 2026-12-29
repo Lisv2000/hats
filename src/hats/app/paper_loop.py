@@ -18,7 +18,7 @@ import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import timezone, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -276,8 +276,9 @@ class PaperLoop:
     # ------------------------------------------------------------- risk anchors
     def _refresh_anchors(self, now: datetime, equity: Decimal) -> None:
         st = self._state
-        today = now.date().isoformat()
-        iso = now.isocalendar()
+        utc_now = now.astimezone(timezone.utc)  # day/week keys must match the backtest (UTC bar time)
+        today = utc_now.date().isoformat()
+        iso = utc_now.isocalendar()
         week = f"{iso[0]}-{iso[1]:02d}"
         if st.get("day") != today:
             st["day"] = today

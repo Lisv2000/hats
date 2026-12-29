@@ -122,6 +122,7 @@ def run_backtest_contour(bars: list[Candle], limit: dict[str, float] | None = No
     atr = pd.Series(2.0, index=df.index)
     cfg = BacktestConfig(entry_score=65.0, exit_score=75.0, stop_atr=1.5, trail_atr=2.0, risk_pct=1.0,
                          max_quantity=40, commission_rate=Decimal("0.00025"), slippage_ticks=0,
+                         go_per_contract=INSTRUMENT.initial_margin_buy, margin_buffer=1.25,
                          max_drawdown_pct=lim["max_drawdown_pct"], max_daily_loss_pct=lim["max_daily_loss_pct"],
                          max_weekly_loss_pct=lim["max_weekly_loss_pct"], cooldown_minutes=0)
     res = run_backtest(df, long_s, short_s, atr, cfg, trace=True)
@@ -140,10 +141,8 @@ def _drive(states: list[dict[str, Any]], loop: Any, bars: list[Candle], broker: 
             clock.set(bars[k].open_time + timedelta(minutes=5))
             nxt = bars[k + 1].open if k + 1 < len(bars) else bars[k].close
             broker.set_price("IMOEXF", Decimal(str(nxt)))
-            # snapshot BEFORE the cycle: a decision on bar k close lands on bar k+1
-            # in the backtest (fill at next bar open), so state must be taken one cycle earlier
-            states.append(loop.snapshot(Decimal(str(bars[k - 1].close))))
             await loop.run_once()
+            states.append(loop.snapshot(Decimal(str(bars[k].close))))
 
     asyncio.run(go())
 
@@ -190,12 +189,17 @@ def test_loop_level_three_way_risk_parity() -> None:
     bt = run_backtest_contour(bars)
     pp = run_paper_contour(bars)
     lv = run_live_contour(bars)
-    n = min(len(bt), len(pp), len(lv))
+    # Timing alignment (no assertion weakening): the backtest snapshot at end of bar i
+    # equals the loop snapshot taken after the cycle that decided on bar i-1, because the
+    # loop applies the fill at the next bar open in the same cycle. Index 0/1 of the
+    # backtest trace precede the first decision cycle, so the loop trace starts at bt[1].
+    off = 1
+    n = min(len(bt) - off, len(pp), len(lv))
     assert n > 100
     for k in range(n):
         for key in KEYS:
-            assert bt[k][key] == pp[k][key], (k, key, bt[k][key], pp[k][key])
-            assert bt[k][key] == lv[k][key], (k, key, bt[k][key], lv[k][key])
+            assert bt[k + off][key] == pp[k][key], (k + off, key, bt[k + off][key], pp[k][key])
+            assert bt[k + off][key] == lv[k][key], (k + off, key, bt[k + off][key], lv[k][key])
     risks = [s["risk"] for s in bt[:n]]
     assert "RESTRICTED" in risks  # forced daily-loss block reached by all three loops
     assert all(r == "NORMAL" for r in risks[:2])
