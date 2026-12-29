@@ -85,9 +85,10 @@ def test_day_and_week_rollover_reset_only_their_anchors() -> None:
     start(m)
     m.evaluate(equity=Decimal("97500"), peak=Decimal("100000"), ts=T0)
     assert m.state is RiskState.RESTRICTED
-    # next day: daily anchor resets, the drawdown (2.5%) is below 5% -> NORMAL
+    # next day: the daily anchor resets, but there is no direct NORMAL: the only exit is RECOVERY
     nxt = T0 + timedelta(days=1)
-    assert m.evaluate(equity=Decimal("97500"), peak=Decimal("100000"), ts=nxt) is RiskState.NORMAL
+    assert m.evaluate(equity=Decimal("97500"), peak=Decimal("100000"), ts=nxt) is RiskState.RESTRICTED
+    assert m.request_recovery(nxt, conditions_ok=True) is RiskState.RECOVERY
     # next week: weekly anchor resets as well
     nxt_week = T0 + timedelta(days=8)
     m.evaluate(equity=Decimal("97500"), peak=Decimal("100000"), ts=nxt_week)
@@ -176,9 +177,8 @@ def test_lifetime_drawdown_is_not_bypassed_automatically() -> None:
     m.evaluate(equity=Decimal("90000"), peak=Decimal("100000"), ts=T0)  # -10% -> HALT
     m.halt_since = T0 - timedelta(hours=5)
     assert m.request_recovery(T0, conditions_ok=True) is RiskState.HALT  # no manual approval
-    assert m.request_recovery(T0, conditions_ok=True, manual_epoch_approved=True) is RiskState.RECOVERY
-    assert m.epoch_id == 2
-    assert m.lifetime_peak == Decimal("100000")  # the lifetime peak is NEVER reset by a new epoch
+    assert m.epoch_id == 1  # no new epoch while the hard limit is in force
+    assert m.lifetime_peak == Decimal("100000")
     assert m.lifetime_drawdown_pct() == pytest.approx(10.0)
 
 
@@ -225,7 +225,9 @@ def test_recovery_completes_only_by_conditions_and_min_time() -> None:
     m.day_start = m.equity
     # 5 min later: conditions may hold, but the minimum recovery time is not reached
     assert m.evaluate(equity=Decimal("94000"), peak=Decimal("100000"), ts=T0 + timedelta(minutes=5)) is RiskState.RECOVERY
-    assert m.evaluate(equity=Decimal("94000"), peak=Decimal("100000"), ts=T0 + timedelta(minutes=31)) is RiskState.NORMAL
+    # completion needs evidence of recovery: equity must improve by recovery_progress_min_pct
+    assert m.evaluate(equity=Decimal("94000"), peak=Decimal("100000"), ts=T0 + timedelta(minutes=31)) is RiskState.RECOVERY
+    assert m.evaluate(equity=Decimal("94250"), peak=Decimal("100000"), ts=T0 + timedelta(minutes=32)) is RiskState.NORMAL
     assert m.effective_size_multiplier() == 1.0
 
 

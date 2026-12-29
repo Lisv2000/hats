@@ -48,6 +48,10 @@ class RiskPolicy:
     max_recovery_attempts: int = 3
     recovery_exit_dd_pct: float = 2.5
     recovery_exit_day_loss_pct: float = 1.0
+    recovery_progress_min_pct: float = 0.25  # evidence of recovery: equity must improve this much
+    max_recovery_attempts_lifetime: int = 6  # experimental, never reset by a new epoch
+    max_recovery_attempts_period: int = 3  # experimental, per UTC day
+    manual_epoch_can_override_hard_limit: bool = False  # experimental, default: NO
 
 
 @dataclass
@@ -104,6 +108,12 @@ class RiskMetrics:
     recovery_attempts: int
     recovery_loss_pct: float
     active_restrictions: list[str] = field(default_factory=list)
+    recovery_attempts_lifetime: int = 0
+    recovery_attempts_period: int = 0
+    recovery_kind: str = "FINANCIAL"
+    recovery_progress_pct: float = 0.0
+    restart_pending: bool = False
+    hard_limit_lock: bool = False
 
 
 def _pct(from_: Decimal, to: Decimal) -> float:
@@ -140,7 +150,13 @@ class RiskStateMachine:
         self.halt_since: datetime | None = None
         self.recovery_since: datetime | None = None
         self.recovery_start_equity: Decimal | None = None
-        self.recovery_attempts: int = 0
+        self.recovery_peak_equity: Decimal | None = None
+        self.recovery_kind: str = "FINANCIAL"
+        self.recovery_attempts: int = 0  # per epoch (kept for backward compatibility)
+        self.recovery_attempts_lifetime: int = 0
+        self.recovery_attempts_period: int = 0
+        self.period_day: str | None = None
+        self.restart_pending: bool = False
         self.restrictions: dict[str, Restriction] = {}
         self.events: list[RiskEvent] = []
         self.restored_block: bool = False
@@ -181,6 +197,12 @@ class RiskStateMachine:
             return 0.0
         return _pct(self.recovery_start_equity, self.equity)
 
+    def recovery_progress_pct(self) -> float:
+        if self.recovery_start_equity is None or self.recovery_start_equity <= 0:
+            return 0.0
+        peak = self.recovery_peak_equity or self.recovery_start_equity
+        return float((peak - self.recovery_start_equity) / self.recovery_start_equity * Decimal("100"))
+
     def metrics(self) -> RiskMetrics:
         return RiskMetrics(
             state=self.state.value, lifetime_peak_equity=str(self.lifetime_peak),
@@ -191,7 +213,11 @@ class RiskStateMachine:
             weekly_loss_pct=round(self.weekly_loss_pct(), 6), restricted_since=_iso(self.restricted_since),
             halt_since=_iso(self.halt_since), recovery_since=_iso(self.recovery_since),
             recovery_attempts=self.recovery_attempts, recovery_loss_pct=round(self.recovery_loss_pct(), 6),
-            active_restrictions=self.active_restrictions())
+            active_restrictions=self.active_restrictions(),
+            recovery_attempts_lifetime=self.recovery_attempts_lifetime,
+            recovery_attempts_period=self.recovery_attempts_period, recovery_kind=self.recovery_kind,
+            recovery_progress_pct=round(self.recovery_progress_pct(), 6),
+            restart_pending=self.restart_pending, hard_limit_lock=self.hard_limit_lock())
 
     def active_restrictions(self) -> list[str]:
         return sorted(self.restrictions)
@@ -204,9 +230,11 @@ class RiskStateMachine:
                         ts: datetime | None = None) -> None:
         if code not in self.restrictions:
             self.restrictions[code] = Restriction(code=code, source=source, since=_iso(ts) or "", detail=detail)
+            self._emit(self._event(f"restriction_added:{code}", self.state, self.state))
 
     def clear_restriction(self, code: str) -> None:
-        self.restrictions.pop(code, None)
+        if self.restrictions.pop(code, None) is not None:
+            self._emit(self._event(f"restriction_removed:{code}", self.state, self.state))
 
     # ------------------------------------------------------------------ notifications
     def add_listener(self, fn: Callable[[RiskEvent], None]) -> None:
@@ -227,6 +255,15 @@ class RiskStateMachine:
             acts.append("entry")
         return acts
 
+    def _event(self, reason: str, prev: RiskState, new: RiskState) -> RiskEvent:
+        return RiskEvent(event_id=uuid.uuid4().hex, timestamp="", previous_state=prev.value,
+                         new_state=new.value, reason_code=reason,
+                         active_restrictions=self.active_restrictions(), equity=str(self.equity),
+                         drawdown=str(round(self.lifetime_drawdown_pct(), 6)),
+                         daily_loss=str(round(self.daily_loss_pct(), 6)),
+                         weekly_loss=str(round(self.weekly_loss_pct(), 6)), risk_epoch_id=self.epoch_id,
+                         allowed_actions=self._allowed_actions(), recovery_attempts=self.recovery_attempts)
+
     def _transition(self, new: RiskState, reason: str, ts: datetime | None = None) -> RiskState:
         if new is self.state:
             return self.state
@@ -244,15 +281,16 @@ class RiskStateMachine:
             self.halt_since = None
             self.recovery_since = None
             self.recovery_start_equity = None
-        ev = RiskEvent(event_id=uuid.uuid4().hex, timestamp=_iso(ts) or "",
-                       previous_state=prev.value, new_state=new.value, reason_code=reason,
-                       active_restrictions=self.active_restrictions(), equity=str(self.equity),
-                       drawdown=str(round(self.lifetime_drawdown_pct(), 6)),
-                       daily_loss=str(round(self.daily_loss_pct(), 6)),
-                       weekly_loss=str(round(self.weekly_loss_pct(), 6)), risk_epoch_id=self.epoch_id,
-                       allowed_actions=self._allowed_actions(), recovery_attempts=self.recovery_attempts)
+        ev = self._event(reason, prev, new)
+        ev.timestamp = _iso(ts) or ""
+        ev.prev_state = prev.value
+        ev.next_state = new.value
         self._emit(ev)
         return self.state
+
+    def hard_limit_lock(self) -> bool:
+        """True while the lifetime hard drawdown limit is in force (manual epochs can not lift it)."""
+        return self.policy.max_dd_pct > 0 and self.lifetime_drawdown_pct() >= self.policy.max_dd_pct
 
     # ------------------------------------------------------------------ evaluate
     def evaluate(self, *, equity: Decimal, peak: Decimal | None = None, day_start: Decimal | None = None,
@@ -275,6 +313,9 @@ class RiskStateMachine:
             self.epoch_peak = equity
         if ts is not None:
             today = ts.date().isoformat()
+            if self.period_day != today:
+                self.period_day = today
+                self.recovery_attempts_period = 0
             iso = ts.isocalendar()
             week = f"{iso[0]}-{iso[1]:02d}"
             if self.day is None:
@@ -316,15 +357,24 @@ class RiskStateMachine:
             return self.state  # only an explicit clear_emergency() leaves EMERGENCY
 
         if self.state is RiskState.RECOVERY:
+            if self.recovery_start_equity is not None and (self.recovery_peak_equity is None
+                                                            or equity > self.recovery_peak_equity):
+                self.recovery_peak_equity = equity
             if halt_cause:
                 return self._transition(RiskState.HALT, "hard_limit" if hard else "weekly_loss", ts)
             if restricted_cause:
                 return self._transition(RiskState.RESTRICTED, "recovery_failed_limits", ts)
             if self.recovery_loss_pct() >= self.policy.recovery_loss_budget_pct:
                 return self._transition(RiskState.RESTRICTED, "recovery_failed_loss_budget", ts)
+            # completion needs evidence of recovery, not only elapsed time:
+            # equity must have improved by recovery_progress_min_pct since the recovery start,
+            # OR the lifetime drawdown itself must be back below the exit threshold
+            progress_ok = (self.recovery_progress_pct() >= self.policy.recovery_progress_min_pct
+                           or self.lifetime_drawdown_pct() <= self.policy.recovery_exit_dd_pct)
             if (ts is not None and self.recovery_since is not None
                     and dd_epoch <= self.policy.recovery_exit_dd_pct
                     and day_loss < self.policy.recovery_exit_day_loss_pct
+                    and progress_ok
                     and (ts - self.recovery_since) >= timedelta(minutes=self.policy.recovery_min_minutes)):
                 return self._transition(RiskState.NORMAL, "recovery_complete", ts)
             return self.state
@@ -335,9 +385,8 @@ class RiskStateMachine:
             return self._transition(RiskState.RESTRICTED,
                                     "drawdown" if dd_cause else "daily_loss", ts)
         if self.state in (RiskState.RESTRICTED, RiskState.HALT):
-            if self.restored_block:
-                return self.state  # a restart never lifts a block silently
-            return self._transition(RiskState.NORMAL, "cause_cleared", ts)
+            # no direct return to NORMAL: the only exit is RECOVERY (request_recovery) or a manual release
+            return self.state
         if self.state is RiskState.NORMAL:
             return self.state
         return self.state
@@ -350,7 +399,7 @@ class RiskStateMachine:
         self.epoch_id += 1
         self.epoch_start = self.equity
         self.epoch_peak = self.equity
-        self.recovery_attempts = 0
+        self.recovery_attempts = 0  # epoch counter only; lifetime/period budgets are kept
         self.restricted_since = None
         self.halt_since = None
         self.recovery_since = None
@@ -366,19 +415,33 @@ class RiskStateMachine:
         hard = self.lifetime_drawdown_pct() >= self.policy.max_dd_pct
         if not conditions_ok:
             return self.state
-        if (dd_cause or hard) and not manual_epoch_approved:
-            return self.state  # lifetime/epoch drawdown can not be bypassed automatically
+        if hard:
+            # HATS-RISK-001: the lifetime hard limit is never lifted by a manual epoch
+            if not self.policy.manual_epoch_can_override_hard_limit:
+                return self.state
+            if not manual_epoch_approved:
+                return self.state
+        elif dd_cause and not manual_epoch_approved:
+            return self.state  # epoch drawdown can not be bypassed automatically
         since = self.halt_since or self.restricted_since
         if since is not None and (now - since) < timedelta(minutes=self.policy.recovery_cooldown_min):
             return self.state
-        if self.recovery_attempts >= self.policy.max_recovery_attempts and not manual_epoch_approved:
+        if self.recovery_attempts >= self.policy.max_recovery_attempts:
+            return self.state
+        if self.recovery_attempts_lifetime >= self.policy.max_recovery_attempts_lifetime:
+            return self.state
+        if self.recovery_attempts_period >= self.policy.max_recovery_attempts_period:
             return self.state
         if manual_epoch_approved and (dd_cause or hard):
             self.grant_risk_epoch(now, self.equity)
         self.restored_block = False
         self.recovery_attempts += 1
+        self.recovery_attempts_lifetime += 1
+        self.recovery_attempts_period += 1
         self.recovery_since = now
         self.recovery_start_equity = self.equity
+        self.recovery_peak_equity = self.equity
+        self.recovery_kind = "FINANCIAL"
         return self._transition(RiskState.RECOVERY, "recovery_granted", now)
 
     def apply_cash_flow(self, amount: Decimal) -> None:
@@ -391,6 +454,23 @@ class RiskStateMachine:
         if self.recovery_start_equity is not None:
             self.recovery_start_equity += amount
         self.equity += amount
+
+    def complete_operational_recovery(self, now: datetime, *, approved: bool = False) -> RiskState:
+        """Operator-driven operational exit from RECOVERY (does not claim financial recovery)."""
+        if self.state is not RiskState.RECOVERY or not approved:
+            return self.state
+        if self.has_critical_restriction() or self.hard_limit_lock():
+            return self.state
+        self.recovery_kind = "OPERATIONAL"
+        return self._transition(RiskState.NORMAL, "recovery_operational_manual", now)
+
+    def confirm_reconciliation(self) -> None:
+        """Called by a loop after a successful broker reconciliation (startup gate)."""
+        self.restart_pending = False
+
+    def allows_protective_cancel(self, *, safe_replacement_in_place: bool = False) -> bool:
+        """Active protection may be cancelled only when a safe replacement already exists."""
+        return bool(safe_replacement_in_place)
 
     def clear_emergency(self, now: datetime, *, approved: bool = False) -> RiskState:
         if self.state is not RiskState.EMERGENCY or not approved:
@@ -409,10 +489,17 @@ class RiskStateMachine:
 
     # ------------------------------------------------------------------ authorization
     def allows_entry(self) -> bool:
-        return self.state in (RiskState.NORMAL, RiskState.RECOVERY) and not self.has_critical_restriction()
+        return (self.state in (RiskState.NORMAL, RiskState.RECOVERY)
+                and not self.has_critical_restriction() and not self.restart_pending
+                and not self.hard_limit_lock())
 
     def allows_add(self) -> bool:
-        return self.state is RiskState.NORMAL and not self.has_critical_restriction()
+        return (self.state is RiskState.NORMAL and not self.has_critical_restriction()
+                and not self.restart_pending and not self.hard_limit_lock())
+
+    def allows_cancel_risk_order(self) -> bool:
+        """Cancelling an order that increases risk is always allowed (it reduces exposure)."""
+        return True
 
     def allows_reduce(self) -> bool:
         return True
@@ -430,7 +517,7 @@ class RiskStateMachine:
         return self.allows_entry()
 
     def effective_size_multiplier(self) -> float:
-        if self.has_critical_restriction():
+        if self.has_critical_restriction() or self.restart_pending or self.hard_limit_lock():
             return 0.0
         if self.state is RiskState.NORMAL:
             return 1.0
@@ -455,6 +542,11 @@ class RiskStateMachine:
             "halt_since": _iso(self.halt_since), "recovery_since": _iso(self.recovery_since),
             "recovery_start_equity": None if self.recovery_start_equity is None else str(self.recovery_start_equity),
             "recovery_attempts": self.recovery_attempts, "restored_block": self.restored_block,
+            "recovery_attempts_lifetime": self.recovery_attempts_lifetime,
+            "recovery_attempts_period": self.recovery_attempts_period, "period_day": self.period_day,
+            "recovery_kind": self.recovery_kind,
+            "recovery_peak_equity": None if self.recovery_peak_equity is None
+            else str(self.recovery_peak_equity),
             "restrictions": {k: {"code": v.code, "source": v.source, "since": v.since, "detail": v.detail}
                              for k, v in self.restrictions.items()},
             "events": [e.to_dict() for e in self.events[-50:]],
@@ -476,6 +568,7 @@ class RiskStateMachine:
             self.initialized = False
             return
         self.restored_block = bool(data.get("restored_block", False)) or self.state is not RiskState.NORMAL
+        self.restart_pending = True  # no trading until a loop confirms reconciliation
         try:
             peak = Decimal(str(data.get("lifetime_peak", self.lifetime_peak)))
         except Exception:  # noqa: BLE001 - corrupted numeric state
@@ -499,6 +592,12 @@ class RiskStateMachine:
         raw_rec = data.get("recovery_start_equity")
         self.recovery_start_equity = None if raw_rec is None else Decimal(str(raw_rec))
         self.recovery_attempts = int(str(data.get("recovery_attempts", 0)))
+        self.recovery_attempts_lifetime = int(str(data.get("recovery_attempts_lifetime", 0)))
+        self.recovery_attempts_period = int(str(data.get("recovery_attempts_period", 0)))
+        self.period_day = None if data.get("period_day") is None else str(data.get("period_day"))
+        self.recovery_kind = str(data.get("recovery_kind", "FINANCIAL"))
+        raw_rp = data.get("recovery_peak_equity")
+        self.recovery_peak_equity = None if raw_rp is None else Decimal(str(raw_rp))
         raw_res = data.get("restrictions", {})
         if isinstance(raw_res, Mapping):
             self.restrictions = {}

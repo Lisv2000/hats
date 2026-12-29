@@ -170,9 +170,18 @@ class LiveLoop:
 
     # ------------------------------------------------------------- helpers
     def snapshot(self, price: Decimal | None = None) -> dict[str, str]:
+        met = self._risk.metrics()
         out = {"psm": self._psm.state.value, "risk": self._risk.state.value, "qty": str(self._ledger.qty),
                "avg": str(self._ledger.avg_price), "realized": str(self._ledger.realized),
-               "fees": str(self._ledger.fees), "stop": str(self._state.get("stop") or "")}
+               "fees": str(self._ledger.fees), "stop": str(self._state.get("stop") or ""),
+               "restrictions": ",".join(met.active_restrictions),
+               "multiplier": str(self._risk.effective_size_multiplier()),
+               "lifetime_dd": str(round(met.lifetime_drawdown_pct, 6)),
+               "epoch_dd": str(round(met.risk_epoch_drawdown_pct, 6)),
+               "daily_loss": str(round(met.daily_loss_pct, 6)),
+               "weekly_loss": str(round(met.weekly_loss_pct, 6)),
+               "recovery_attempts": str(met.recovery_attempts),
+               "recovery_loss": str(round(met.recovery_loss_pct, 6))}
         if price is not None:
             fin = self._ledger.financials(price)
             for k in ("unrealized", "funding", "cash", "equity", "used_margin", "free_margin"):
@@ -304,6 +313,11 @@ class LiveLoop:
         else:
             prot["qty"] = qty
             prot["stop"] = str(stop)
+        if self._settings.protective_stop and (not isinstance(prot, dict)
+                                              or prot.get("state") != "ACTIVE"):
+            self._risk.set_restriction("PROTECTIVE_MISSING", "no active protective stop")
+        else:
+            self._risk.clear_restriction("PROTECTIVE_MISSING")
 
     # ------------------------------------------------------------- loop
     async def run_once(self) -> dict[str, Any]:
@@ -317,8 +331,10 @@ class LiveLoop:
         try:
             candles = await self._broker.get_candles(self._settings.symbol, Timeframe.M5, start, now)
         except BrokerUnavailableError as exc:
+            self._risk.set_restriction("BROKER_UNAVAILABLE", str(exc), ts=now)
             self._persist()
             return {"action": "broker_unavailable", "error": str(exc)}
+        self._risk.clear_restriction("BROKER_UNAVAILABLE")
         closed = sorted((c for c in candles if c.is_complete), key=lambda c: c.open_time)
         if len(closed) < self._settings.min_bars:
             self._persist()
@@ -359,25 +375,44 @@ class LiveLoop:
         await self._sync_trackers(now)
         if broker_qty != int(self._ledger.qty):
             st["reconcile_required"] = True
+            self._risk.set_restriction("RECONCILE_REQUIRED", "ledger/broker mismatch", ts=now)
+            self._risk.set_restriction("LEDGER_MISMATCH", "ledger/broker mismatch", ts=now)
         else:
             st["reconcile_required"] = False
+            self._risk.clear_restriction("RECONCILE_REQUIRED")
+            self._risk.clear_restriction("LEDGER_MISMATCH")
+            self._risk.confirm_reconciliation()
         if st.get("reconcile_required"):
             self._persist()
             return {"action": "reconcile_required", "broker_qty": broker_qty, "ledger_qty": int(self._ledger.qty)}
         st["last_broker_sync"] = now.isoformat()
         if self._unresolved():
+            self._risk.set_restriction("UNRESOLVED_ORDER", "order state unknown", ts=now)
             self._persist()
             return {"action": "order_unresolved"}
+        self._risk.clear_restriction("UNRESOLVED_ORDER")
         if not fresh:
+            self._risk.set_restriction("STALE_DATA", f"age {data_age_min:.1f} min", ts=now)
             self._persist()
             return {"action": "stale_data", "age_min": round(data_age_min, 2)}
+        self._risk.clear_restriction("STALE_DATA")
+        if go_ok:
+            self._risk.clear_restriction("GO_UNKNOWN")
+        else:
+            self._risk.set_restriction("GO_UNKNOWN", "initial margin unknown/stale", ts=now)
 
         # 4) risk state
         bar_close = Decimal(str(bar.close))
         bar_open = Decimal(str(bar.open))
         bar_high = Decimal(str(bar.high))
         bar_low = Decimal(str(bar.low))
-        equity = self._ledger.equity(bar_close)
+        risk_px = bar_close
+        _stop = st.get("stop")
+        if self._ledger.qty != 0 and _stop:
+            _sv = Decimal(str(_stop))
+            if (self._ledger.qty > 0 and bar_close < _sv) or (self._ledger.qty < 0 and bar_close > _sv):
+                risk_px = _sv
+        equity = self._ledger.equity(risk_px)
         control = self._control.read() if self._control is not None else ControlState()
         self._refresh_anchors(now, equity)
         emergency = control.emergency_close or self._kill.tripped
@@ -460,6 +495,9 @@ class LiveLoop:
                     "risk_state": risk_state.value}
 
         # 5) flat: gates
+        if not go_ok:
+            self._persist()
+            return {"action": "blocked", "reason": "go_unknown"}
         if not self._risk.allows_entry():
             self._persist()
             return {"action": "blocked", "reason": f"risk_state={self._risk.state.value}"}

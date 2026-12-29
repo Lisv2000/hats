@@ -369,9 +369,18 @@ class PaperLoop:
 
     def snapshot(self, price: Decimal | None = None) -> dict[str, str]:
         """Core state snapshot (used by the parity harness and diagnostics)."""
+        met = self._risk.metrics()
         out = {"psm": self._psm.state.value, "risk": self._risk.state.value, "qty": str(self._ledger.qty),
                "avg": str(self._ledger.avg_price), "realized": str(self._ledger.realized),
-               "fees": str(self._ledger.fees), "stop": str(self._state.get("stop") or "")}
+               "fees": str(self._ledger.fees), "stop": str(self._state.get("stop") or ""),
+               "restrictions": ",".join(met.active_restrictions),
+               "multiplier": str(self._risk.effective_size_multiplier()),
+               "lifetime_dd": str(round(met.lifetime_drawdown_pct, 6)),
+               "epoch_dd": str(round(met.risk_epoch_drawdown_pct, 6)),
+               "daily_loss": str(round(met.daily_loss_pct, 6)),
+               "weekly_loss": str(round(met.weekly_loss_pct, 6)),
+               "recovery_attempts": str(met.recovery_attempts),
+               "recovery_loss": str(round(met.recovery_loss_pct, 6))}
         if price is not None:
             fin = self._ledger.financials(price)
             for key in ("unrealized", "funding", "cash", "equity", "used_margin", "free_margin"):
@@ -420,6 +429,7 @@ class PaperLoop:
         if st.get("reconcile_required"):
             self._persist()
             return {"action": "reconcile_required", "broker_qty": broker_qty, "ledger_qty": int(self._ledger.qty)}
+        self._risk.confirm_reconciliation()
 
         bar = closed[-1]
         last_close = Decimal(str(bar.close))
@@ -428,7 +438,14 @@ class PaperLoop:
         bar_low = Decimal(str(bar.low))
         control = self._control.read() if self._control is not None else ControlState()
 
-        equity = self._ledger.equity(last_close)
+        # risk equity is valued at the protective stop level when the close is beyond it (no phantom loss)
+        risk_px = last_close
+        _stop = self._state.get("stop")
+        if self._ledger.qty != 0 and _stop:
+            _sv = Decimal(str(_stop))
+            if (self._ledger.qty > 0 and last_close < _sv) or (self._ledger.qty < 0 and last_close > _sv):
+                risk_px = _sv
+        equity = self._ledger.equity(risk_px)
         self._store.add_equity(now, equity, "paper_loop")
         self._refresh_anchors(now, equity)
         emergency = control.emergency_close or self._kill.tripped

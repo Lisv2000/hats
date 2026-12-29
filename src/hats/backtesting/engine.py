@@ -177,7 +177,15 @@ def run_backtest(
                               "stop": "" if stop is None else str(stop),
                               "unrealized": fin["unrealized"], "funding": fin["funding"], "cash": fin["cash"],
                               "equity": fin["equity"], "used_margin": fin["used_margin"],
-                              "free_margin": fin["free_margin"]})
+                              "free_margin": fin["free_margin"],
+                              "restrictions": ",".join(risk.active_restrictions()),
+                              "multiplier": str(risk.effective_size_multiplier()),
+                              "lifetime_dd": str(round(risk.lifetime_drawdown_pct(), 6)),
+                              "epoch_dd": str(round(risk.epoch_drawdown_pct(), 6)),
+                              "daily_loss": str(round(risk.daily_loss_pct(), 6)),
+                              "weekly_loss": str(round(risk.weekly_loss_pct(), 6)),
+                              "recovery_attempts": str(risk.recovery_attempts),
+                              "recovery_loss": str(round(risk.recovery_loss_pct(), 6))})
 
     def _close_cycle(exit_side: str, ts: datetime, exit_avg: Decimal, exit_qty: int, fill: FillEvent,
                      reason: str, bar_i: int) -> None:
