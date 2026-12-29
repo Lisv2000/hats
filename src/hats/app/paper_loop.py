@@ -446,6 +446,12 @@ class PaperLoop:
         self._store.add_equity(now, equity, "paper_loop")
         emergency = control.emergency_close or self._kill.tripped
 
+        def _sync_metrics(eq_now: Decimal) -> None:
+            self._refresh_anchors(now, eq_now)
+            self._risk.refresh_metrics(equity=eq_now,
+                                       day_start=Decimal(str(self._state.get("day_start_equity", eq_now))),
+                                       week_start=Decimal(str(self._state.get("week_start_equity", eq_now))))
+
         def _apply_risk(eq_now: Decimal) -> RiskState:
             """Evaluate risk on ACTUAL market equity (never on an assumed stop price)."""
             self._refresh_anchors(now, eq_now)
@@ -564,6 +570,7 @@ class PaperLoop:
         st["stop"] = str(dec.stop_price)
         st["opened_at"] = now.isoformat()
         st["side"] = dec.side
+        _sync_metrics(self._ledger.equity(last_close))
         self._persist()
         return {"action": "opened", "side": dec.side, "qty": dec.qty, "target": dec.target_qty,
                 "entry": str(fill.price), "stop": str(dec.stop_price), "atr": str(snap.atr)}

@@ -293,6 +293,36 @@ class RiskStateMachine:
         return self.policy.max_dd_pct > 0 and self.lifetime_drawdown_pct() >= self.policy.max_dd_pct
 
     # ------------------------------------------------------------------ evaluate
+    def refresh_metrics(self, *, equity: Decimal, day_start: Decimal | None = None,
+                        week_start: Decimal | None = None, ts: datetime | None = None) -> None:
+        """Revalue equity/peaks/anchors WITHOUT transitions or counter changes.
+
+        Called by the loops right after a fill so the published metrics match the
+        realised equity; limit violations are still processed by the next evaluate().
+        """
+        self.equity = equity
+        if equity > self.lifetime_peak:
+            self.lifetime_peak = equity
+        if equity > self.epoch_peak:
+            self.epoch_peak = equity
+        if self.recovery_start_equity is not None and (self.recovery_peak_equity is None
+                                                       or equity > self.recovery_peak_equity):
+            self.recovery_peak_equity = equity
+        if day_start is not None and self.day_start <= 0:
+            self.day_start = day_start
+        if week_start is not None and self.week_start <= 0:
+            self.week_start = week_start
+        if ts is not None:
+            today = ts.date().isoformat()
+            iso = ts.isocalendar()
+            week = f"{iso[0]}-{iso[1]:02d}"
+            if self.day is not None and self.day != today:
+                self.day = today
+                self.day_start = equity
+            if self.week is not None and self.week != week:
+                self.week = week
+                self.week_start = equity
+
     def evaluate(self, *, equity: Decimal, peak: Decimal | None = None, day_start: Decimal | None = None,
                  week_start: Decimal | None = None, emergency: bool = False,
                  ts: datetime | None = None) -> RiskState:
