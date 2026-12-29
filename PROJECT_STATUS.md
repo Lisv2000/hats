@@ -178,6 +178,14 @@
 - 6C NOT STARTED: H19 cross-asset (данные есть).
 - Тесты: 159 passed; ruff clean; mypy strict clean (101 файл).
 
+## Phase 6A.1 — backtest integration (0.16.1, PASS)
+- `run_backtest` работает на Unified Trading Core (все 5 компонентов), golden replay сохранён.
+- 2940 M5: 43 сделки, 5 доборов, комиссия 10 655.67 ₽, net −19 234 ₽, PF 0.233, MaxDD 5.02% → остановка RESTRICTED.
+- Полная история (default): 27 сделок, 4 добора, net −18 646 ₽, PF 0.127, остановка RESTRICTED (dd ≥5%).
+- Без риск-гейтов: 2542 сделки, 346 доборов, PF 0.249, MaxDD 99.15%.
+- 173 passed, ruff clean, mypy clean (102 файла).
+- Остаётся: PaperLoop на ядро не переведён.
+
 ## Ограничения
 - LIVE не включался, реальные заявки не отправлялись.
 - Стриминг котировок в REST недоступен (gRPC) — на этапах 2–8 PAPER работает на polling.

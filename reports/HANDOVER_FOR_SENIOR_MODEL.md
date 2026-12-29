@@ -414,3 +414,18 @@ PYTHONPATH=src .venv/Scripts/python.exe scripts/dashboard.py --now 2026-12-29T05
 Тест `tests/test_paper_loop.py::test_second_entry_needs_m15_and_breakeven_math` проверяет:
 после добора при выходе по стопу `|realized − fees| < 5 ₽`. В реплее циклы с добором в сумме `+17 465 ₽` (19 циклов)
 благодаря трейлингу; минус дают только первые входы без добора.
+
+---
+
+## 0.7 PHASE 6A.1 — run_backtest ON UNIFIED CORE (PASS)
+
+- `src/hats/backtesting/engine.py` полностью переведён на ядро: TradeDecisionEngine (entry/add/exit_on_stop/stop_after_add),
+  PortfolioLedger (apply_fill — единственная точка изменения денег), PositionStateMachine, RiskStateMachine, HistoricalFillAdapter.
+- Вход 50% M5 → добор 50% M15 (confirm_score=75, профит >0.25%) → стоп в безубыток; стоп по low/high, гэп → open; slippage 1 тик.
+- Интерфейс: run_backtest += kw-only confirm_long_score/confirm_short_score/kill_switch; BacktestConfig += confirm_score,
+  add_min_profit_pct, max_adds; BacktestResult += adds, fills, final_risk_state. Старые скрипты работают без правок.
+- Поведенческие изменения: opposite-exit на next open; трейлинг с бара входа; RESTRICTED (dd≥5%) блокирует входы; стоп от close сигнала.
+- Практика: 2940 M5 — 43 сделки, 5 доборов, комиссия 10 655.67 ₽, net −19 234 ₽, PF 0.233, MaxDD 5.02%, остановка RESTRICTED;
+  полная история — 27 сделок, 4 добора, net −18 646 ₽, PF 0.127, RESTRICTED; без гейтов — 2542 сделки, 346 доборов, PF 0.249, DD 99.15%.
+- Тесты 173 passed; ruff clean; mypy clean (102 файла). Отчёт: PHASE6A1_BACKTEST_INTEGRATION.md.
+- Ограничение: PaperLoop не переведён на ядро.

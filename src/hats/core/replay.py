@@ -84,10 +84,7 @@ def run_replay(
         # 3) trailing for the NEXT bar (computed from this bar's extreme, applied after the bar)
         if ledger.qty != 0 and stop is not None and side and signals[i].atr > 0:
             band = signals[i].atr * Decimal(str(cfg.trail_atr))
-            if side == "LONG":
-                stop = max(stop, bar.high - band)
-            else:
-                stop = min(stop, bar.low + band)
+            stop = max(stop, bar.high - band) if side == "LONG" else min(stop, bar.low + band)
 
         # 4) signal at the bar close -> decision for the next bar (never executed on this bar)
         sig = signals[i]

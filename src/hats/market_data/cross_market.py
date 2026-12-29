@@ -46,7 +46,7 @@ def sync_check(primary_index: pd.DatetimeIndex, secondary: pd.Series, delay: pd.
 
 def pick_contract(series_by_contract: Sequence[str], bar_time: pd.Timestamp, expiry: Sequence[pd.Timestamp]) -> str:
     """Front contract selection: nearest non-expired contract at `bar_time` (roll on expiry date)."""
-    pairs = sorted(zip(expiry, series_by_contract))
+    pairs = sorted(zip(expiry, series_by_contract, strict=False))
     for exp, sym in pairs:
         if bar_time < exp:
             return sym

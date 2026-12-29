@@ -1,0 +1,277 @@
+{
+  "symbol": "IMOEXF",
+  "timeframe": "M5 entry / M15 confirmation",
+  "config": {
+    "entry_score": 65.0,
+    "exit_score": 75.0,
+    "confirm_score": 75.0,
+    "stop_atr": 1.5,
+    "trail_atr": 2.0,
+    "risk_pct": 0.5,
+    "max_drawdown_pct": 10.0,
+    "max_daily_loss_pct": 2.0,
+    "max_weekly_loss_pct": 5.0,
+    "commission_rate": "0.00025",
+    "slippage_ticks": 1,
+    "add_min_profit_pct": 0.25,
+    "go_per_contract": "None"
+  },
+  "runs": {
+    "last_2940_m5": {
+      "bars": 2940,
+      "period": [
+        "2026-12-11 19:45:00+00:00",
+        "2026-12-29 07:25:00+00:00"
+      ],
+      "seconds": 0.08,
+      "trades": 43,
+      "adds": 5,
+      "add_fills": 5,
+      "fills": 91,
+      "fees_total": "10655.67",
+      "final_equity": "380766.00110279394351000",
+      "net_pnl": "-19233.99889720605649000",
+      "profit_factor": "0.233",
+      "win_rate": "11.63",
+      "max_drawdown_pct": 5.02,
+      "halted": false,
+      "final_risk_state": "RESTRICTED",
+      "stop_reason": "risk RESTRICTED (drawdown >= max_dd/2): new entries blocked",
+      "metrics": {
+        "n_trades": "43",
+        "win_rate": "11.63",
+        "net_pnl": "-19233.99889720605649000",
+        "gross_profit": "5828.27731111204172000",
+        "gross_loss": "-25062.27620831809821000",
+        "profit_factor": "0.233",
+        "max_drawdown": "19575.21039483247321000",
+        "avg_win": "1165.66",
+        "avg_loss": "-659.53",
+        "expectancy": "-447.30",
+        "final_equity": "380766.00110279394351000",
+        "total_return_pct": "-4.808"
+      },
+      "trades_sample": [
+        {
+          "side": "LONG",
+          "entry": "2222.5",
+          "exit": "2223.111250",
+          "qty": 40,
+          "pnl": "-200.07000000000000000",
+          "reason": "stop",
+          "bars": 6
+        },
+        {
+          "side": "LONG",
+          "entry": "2227.0",
+          "exit": "2227.613500",
+          "qty": 40,
+          "pnl": "-200.06000000000000000",
+          "reason": "stop",
+          "bars": 18
+        },
+        {
+          "side": "LONG",
+          "entry": "2230.5",
+          "exit": "2227.403807482627744",
+          "qty": 20,
+          "pnl": "-842.12850347445120000",
+          "reason": "stop",
+          "bars": 7
+        }
+      ]
+    },
+    "full_history": {
+      "bars": 145387,
+      "period": [
+        "2023-12-25 07:25:00+00:00",
+        "2026-12-29 07:25:00+00:00"
+      ],
+      "seconds": 4.58,
+      "trades": 27,
+      "adds": 4,
+      "add_fills": 4,
+      "fills": 58,
+      "fees_total": "8976.54",
+      "final_equity": "381353.86315496255135900",
+      "net_pnl": "-18646.13684503744864100",
+      "profit_factor": "0.127",
+      "win_rate": "11.11",
+      "max_drawdown_pct": 5.033,
+      "halted": false,
+      "final_risk_state": "RESTRICTED",
+      "stop_reason": "risk RESTRICTED (drawdown >= max_dd/2): new entries blocked",
+      "metrics": {
+        "n_trades": "27",
+        "win_rate": "11.11",
+        "net_pnl": "-18646.13684503744864100",
+        "gross_profit": "2718.32486696794890000",
+        "gross_loss": "-21364.46171200539754100",
+        "profit_factor": "0.127",
+        "max_drawdown": "18678.90434696982424100",
+        "avg_win": "906.11",
+        "avg_loss": "-890.19",
+        "expectancy": "-690.60",
+        "final_equity": "381353.86315496255135900",
+        "total_return_pct": "-4.662"
+      },
+      "trades_sample": [
+        {
+          "side": "SHORT",
+          "entry": "2920.5",
+          "exit": "2914.9578748553504655",
+          "qty": 20,
+          "pnl": "816.65502892990690000",
+          "reason": "stop",
+          "bars": 31
+        },
+        {
+          "side": "SHORT",
+          "entry": "2913.5",
+          "exit": "2916.356396157873533",
+          "qty": 20,
+          "pnl": "-862.77923157470660000",
+          "reason": "stop",
+          "bars": 2
+        },
+        {
+          "side": "SHORT",
+          "entry": "2915.0",
+          "exit": "2917.150940510855529",
+          "qty": 20,
+          "pnl": "-721.79810217110580000",
+          "reason": "stop",
+          "bars": 3
+        }
+      ]
+    },
+    "full_history_without_adds": {
+      "bars": 145387,
+      "period": [
+        "2023-12-25 07:25:00+00:00",
+        "2026-12-29 07:25:00+00:00"
+      ],
+      "seconds": 4.42,
+      "trades": 36,
+      "adds": 0,
+      "add_fills": 0,
+      "fills": 72,
+      "fees_total": "10454.65",
+      "final_equity": "381465.54325298193221900",
+      "net_pnl": "-18534.45674701806778100",
+      "profit_factor": "0.278",
+      "win_rate": "22.22",
+      "max_drawdown_pct": 5.055,
+      "halted": false,
+      "final_risk_state": "RESTRICTED",
+      "stop_reason": "risk RESTRICTED (drawdown >= max_dd/2): new entries blocked",
+      "metrics": {
+        "n_trades": "36",
+        "win_rate": "22.22",
+        "net_pnl": "-18534.45674701806778100",
+        "gross_profit": "7133.94747608556610000",
+        "gross_loss": "-25668.40422310363388100",
+        "profit_factor": "0.278",
+        "max_drawdown": "19356.09049798425558100",
+        "avg_win": "891.74",
+        "avg_loss": "-916.73",
+        "expectancy": "-514.85",
+        "final_equity": "381465.54325298193221900",
+        "total_return_pct": "-4.634"
+      },
+      "trades_sample": [
+        {
+          "side": "SHORT",
+          "entry": "2909.5",
+          "exit": "2911.876639646022028",
+          "qty": 20,
+          "pnl": "-766.39792920440560000",
+          "reason": "stop",
+          "bars": 10
+        },
+        {
+          "side": "SHORT",
+          "entry": "2911.5",
+          "exit": "2916.326997007781913",
+          "qty": 20,
+          "pnl": "-1256.79940155638260000",
+          "reason": "stop",
+          "bars": 4
+        },
+        {
+          "side": "LONG",
+          "entry": "2919.0",
+          "exit": "2913.65927427664403",
+          "qty": 20,
+          "pnl": "-1359.77514467119400000",
+          "reason": "stop",
+          "bars": 7
+        }
+      ]
+    },
+    "full_history_no_risk_gates": {
+      "bars": 145387,
+      "period": [
+        "2023-12-25 07:25:00+00:00",
+        "2026-12-29 07:25:00+00:00"
+      ],
+      "seconds": 6.29,
+      "trades": 2542,
+      "adds": 346,
+      "add_fills": 346,
+      "fills": 5430,
+      "fees_total": "232426.05",
+      "final_equity": "3408.2622906600680132500002",
+      "net_pnl": "-396591.7377093399319867499998",
+      "profit_factor": "0.249",
+      "win_rate": "13.65",
+      "max_drawdown_pct": 99.151,
+      "halted": false,
+      "final_risk_state": "NORMAL",
+      "stop_reason": "end of data",
+      "metrics": {
+        "n_trades": "2542",
+        "win_rate": "13.65",
+        "net_pnl": "-396591.7377093399319867499997",
+        "gross_profit": "131468.7880182537873090000000",
+        "gross_loss": "-528060.5257275937192957499997",
+        "profit_factor": "0.249",
+        "max_drawdown": "396624.5052112723075867499996",
+        "avg_win": "378.87",
+        "avg_loss": "-240.57",
+        "expectancy": "-156.02",
+        "final_equity": "3408.2622906600680132500003",
+        "total_return_pct": "-99.148"
+      },
+      "trades_sample": [
+        {
+          "side": "LONG",
+          "entry": "2178.5",
+          "exit": "2176.3615080703710127",
+          "qty": 1,
+          "pnl": "-32.2749192962898730000000",
+          "reason": "stop",
+          "bars": 2
+        },
+        {
+          "side": "LONG",
+          "entry": "2209.0",
+          "exit": "2207.16714709502908575",
+          "qty": 1,
+          "pnl": "-29.3685290497091425000000",
+          "reason": "stop",
+          "bars": 4
+        },
+        {
+          "side": "LONG",
+          "entry": "2211.0",
+          "exit": "2209.3607215853005206",
+          "qty": 1,
+          "pnl": "-27.4427841469947940000000",
+          "reason": "stop",
+          "bars": 8
+        }
+      ]
+    }
+  }
+}

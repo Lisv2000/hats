@@ -13,7 +13,7 @@ OUT = Path(__file__).resolve().parents[1] / "reports" / "stream_sample.jsonl"
 
 
 def main() -> int:
-    token = json.load(open(TOKEN_FILE, encoding="utf-8"))["token"]
+    token = str(json.loads(Path(TOKEN_FILE).read_text(encoding="utf-8"))["token"])
     from t_tech.invest import Client
     from t_tech.invest.schemas import LastPriceInstrument, OrderBookInstrument
 

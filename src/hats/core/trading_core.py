@@ -8,7 +8,7 @@ Rules:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -53,6 +53,7 @@ class Decision:
     qty: int = 0
     reason: str = ""
     stop_price: Decimal | None = None
+    target_qty: int = 0
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,7 @@ class FillEvent:
     price: Decimal
     fee: Decimal
     kind: str = "FULL"  # FULL | PARTIAL | CANCEL
+    fill_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,7 @@ class CoreConfig:
     commission_rate: Decimal = Decimal("0.00025")
     starting_equity: Decimal = Decimal("400000")
     go_per_contract: Decimal | None = None
+    margin_buffer: float = 1.25
     risk_pct_total: float = 1.0  # full target risk; first half therefore ~0.5%
     max_quantity: int = 20
     stop_atr: float = 1.5
@@ -91,9 +94,14 @@ class PortfolioLedger:
     realized: Decimal = Decimal("0")
     fees: Decimal = Decimal("0")
     funding: Decimal = Decimal("0")
+    processed: set[str] = field(default_factory=set)
 
     def apply_fill(self, fill: FillEvent) -> None:
-        """The only place where position/money state changes."""
+        """The only place where position/money state changes (idempotent by fill_id)."""
+        if fill.fill_id:
+            if fill.fill_id in self.processed:
+                return
+            self.processed.add(fill.fill_id)
         if fill.action in (Action.ENTER, Action.ADD):
             direction_sign = 1 if fill.side == "LONG" else -1
         else:  # EXIT closes the position
@@ -172,11 +180,10 @@ class PositionStateMachine:
                 self.state = PositionState.POSITION_100
                 self.adds_done += 1
                 self.pending = None
-        elif fill.action is Action.EXIT:
-            if ledger.qty == 0:
-                self.state = PositionState.FLAT
-                self.adds_done = 0
-                self.pending = None
+        elif fill.action is Action.EXIT and ledger.qty == 0:
+            self.state = PositionState.FLAT
+            self.adds_done = 0
+            self.pending = None
         return self.state
 
 
@@ -225,7 +232,7 @@ class TradeDecisionEngine:
             return 0
         qty = min(int(budget // per_contract), self.cfg.max_quantity)
         if self.cfg.go_per_contract is not None and self.cfg.go_per_contract > 0:
-            cap = int(free_margin // self.cfg.go_per_contract)
+            cap = int(free_margin // (self.cfg.go_per_contract * Decimal(str(self.cfg.margin_buffer))))
             qty = min(qty, max(cap, 0))
         return max(qty, 0)
 
@@ -244,7 +251,7 @@ class TradeDecisionEngine:
             return Decision(Action.HOLD, reason="target<2")
         first = target // 2
         stop = price - stop_dist if side == "LONG" else price + stop_dist
-        return Decision(Action.ENTER, side=side, qty=first, reason="signal", stop_price=stop)
+        return Decision(Action.ENTER, side=side, qty=first, reason="signal", stop_price=stop, target_qty=target)
 
     def add(self, *, side: str, profit_pct: float, m15_score: float, adds_done: int, target: int,
             current_qty: int) -> Decision:
@@ -259,6 +266,11 @@ class TradeDecisionEngine:
             return Decision(Action.HOLD, reason="no remainder")
         return Decision(Action.ADD, side=side, qty=qty, reason="add")
 
+    def stop_after_add(self, *, side: str, avg_price: Decimal) -> Decimal:
+        """Breakeven stop for the combined position (covers both commissions)."""
+        rate = self.cfg.commission_rate * 2
+        return avg_price * (Decimal("1") + rate) if side == "LONG" else avg_price * (Decimal("1") - rate)
+
     def exit_on_stop(self, *, side: str, price: Decimal, stop: Decimal, qty: int) -> Decision:
         hit = price <= stop if side == "LONG" else price >= stop
         if hit and qty > 0:
@@ -269,18 +281,31 @@ class TradeDecisionEngine:
 class HistoricalFillAdapter:
     """Deterministic fill: next bar open (no same-bar close), commission on notional."""
 
-    def __init__(self, cfg: CoreConfig) -> None:
+    def __init__(self, cfg: CoreConfig, *, slippage_ticks: int = 0, tick: Decimal = Decimal("0.5")) -> None:
         self.cfg = cfg
+        self.slippage_ticks = slippage_ticks
+        self.tick = tick
+
+    def _slip(self, decision: Decision) -> Decimal:
+        if self.slippage_ticks <= 0:
+            return Decimal("0")
+        s = self.tick * Decimal(self.slippage_ticks)
+        if decision.action is Action.EXIT:
+            return -s if decision.side == "LONG" else s
+        return s if decision.side == "LONG" else -s
 
     def fee(self, price: Decimal, qty: int) -> Decimal:
         return (price * self.cfg.point_value * Decimal(qty) * self.cfg.commission_rate).quantize(Decimal("0.01"))
 
     def fill(self, decision: Decision, bar: Bar, ts: datetime) -> FillEvent:
-        price = bar.open
-        return FillEvent(ts, decision.side, decision.action, decision.qty, price, self.fee(price, decision.qty))
+        price = bar.open + self._slip(decision)
+        return FillEvent(ts, decision.side, decision.action, decision.qty, price, self.fee(price, decision.qty),
+                         "FULL", f"{ts.isoformat()}|{decision.action.value}|{decision.side}|{decision.qty}|{price}")
 
     def fill_at(self, decision: Decision, price: Decimal, ts: datetime, kind: str = "FULL") -> FillEvent:
-        return FillEvent(ts, decision.side, decision.action, decision.qty, price, self.fee(price, decision.qty), kind)
+        price = price + self._slip(decision)
+        return FillEvent(ts, decision.side, decision.action, decision.qty, price, self.fee(price, decision.qty),
+                         kind, f"{ts.isoformat()}|{decision.action.value}|{decision.side}|{decision.qty}|{price}")
 
 
 class PaperFillAdapter(HistoricalFillAdapter):
@@ -294,4 +319,5 @@ class PaperFillAdapter(HistoricalFillAdapter):
     def fill(self, decision: Decision, bar: Bar, ts: datetime) -> FillEvent:
         slip = self.tick * self.slippage_ticks
         price = bar.open + slip if decision.side == "LONG" else bar.open - slip
-        return FillEvent(ts, decision.side, decision.action, decision.qty, price, self.fee(price, decision.qty))
+        return FillEvent(ts, decision.side, decision.action, decision.qty, price, self.fee(price, decision.qty),
+                         "FULL", f"{ts.isoformat()}|{decision.action.value}|{decision.side}|{decision.qty}|{price}")

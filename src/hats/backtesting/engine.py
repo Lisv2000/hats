@@ -1,21 +1,38 @@
-"""Event-driven backtest over closed bars.
+"""Event-driven backtest over closed bars powered by the Unified Trading Core (Phase 6A.1).
 
-Signal from bar i-1 (its close) is executed at bar i open (no lookahead).
-Stops are checked intrabar with the conservative assumption that the stop is hit
-when low<=stop (LONG) or high>=stop (SHORT). Trailing uses the bar's extreme.
+run_backtest() delegates every decision to TradeDecisionEngine, all money/position accounting to
+PortfolioLedger, position transitions to PositionStateMachine, risk limits to RiskStateMachine and
+fills to HistoricalFillAdapter. No trading logic is duplicated here.
+
+Timing: signals are read on bar i (close), decisions made at bar i close, fills executed at bar i+1 open.
+Stops are checked with the bar's low/high and filled at the stop price (gap -> open).
+Trailing uses the bar extreme and is applied AFTER the bar where it was computed.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
-from typing import cast
 
 import numpy as np
 import pandas as pd
 
-from hats.backtesting.fill_simulator import CostModel
+from hats.core.trading_core import (
+    Action,
+    Bar,
+    CoreConfig,
+    Decision,
+    FillEvent,
+    HistoricalFillAdapter,
+    PortfolioLedger,
+    PositionState,
+    PositionStateMachine,
+    RiskState,
+    RiskStateMachine,
+    TradeDecisionEngine,
+)
 
 
 @dataclass(frozen=True)
@@ -29,13 +46,16 @@ class BacktestConfig:
     entry_score: float = 65.0
     exit_score: float = 75.0
     starting_equity: Decimal = Decimal("400000")
-    risk_pct: float = 0.5
+    risk_pct: float = 0.5  # risk of the FULL target; the first half therefore carries ~0.25%
     max_quantity: int = 40
-    max_drawdown_pct: float | None = 10.0  # halt new entries once DD from peak reaches this % (RISK_POLICY)
+    max_drawdown_pct: float | None = 10.0
     max_daily_loss_pct: float | None = 2.0
     max_weekly_loss_pct: float | None = 5.0
-    go_per_contract: Decimal | None = None  # initial margin per contract (ГО); None -> not modelled
+    go_per_contract: Decimal | None = None
     margin_buffer: float = 1.25
+    add_min_profit_pct: float = 0.25
+    confirm_score: float | None = None  # M15-confirmation threshold; None -> adds disabled
+    max_adds: int = 1
 
 
 @dataclass
@@ -58,23 +78,23 @@ class BacktestResult:
     equity_curve: pd.Series = field(default_factory=pd.Series)
     final_equity: Decimal = Decimal("0")
     starting_equity: Decimal = Decimal("0")
-    halted: bool = False  # True if the drawdown limit stopped new entries
+    halted: bool = False  # True if the drawdown/weekly limit reached HALT
+    adds: int = 0
+    fills: list[FillEvent] = field(default_factory=list)
+    final_risk_state: str = ""  # NORMAL | RESTRICTED | HALT | EMERGENCY at the last bar
+
+
+def _D(x: float) -> Decimal:
+    return Decimal(str(x))
 
 
 def _size(equity: Decimal, stop_distance: Decimal, cfg: BacktestConfig) -> int:
-    if stop_distance <= 0 or equity <= 0:
-        return 0
-    budget = equity * Decimal(str(cfg.risk_pct)) / Decimal("100")
-    per_contract = stop_distance * cfg.point_value
-    if per_contract <= 0:
-        return 0
-    qty = int(budget // per_contract)
-    # no forced 1-lot floor: if the risk budget cannot pay for one contract -> no trade
-    qty = min(qty, cfg.max_quantity)
-    if cfg.go_per_contract is not None and cfg.go_per_contract > 0:
-        cap = int(equity // (cfg.go_per_contract * Decimal(str(cfg.margin_buffer))))
-        qty = max(min(qty, cap), 0)
-    return qty
+    """Backward-compatible sizing helper (risk_pct of equity, max_quantity, ГО cap)."""
+    core = CoreConfig(point_value=cfg.point_value, commission_rate=cfg.commission_rate,
+                      starting_equity=cfg.starting_equity, go_per_contract=cfg.go_per_contract,
+                      margin_buffer=cfg.margin_buffer, risk_pct_total=cfg.risk_pct,
+                      max_quantity=cfg.max_quantity)
+    return TradeDecisionEngine(core).size_target(equity=equity, free_margin=equity, stop_distance=stop_distance)
 
 
 def run_backtest(
@@ -83,126 +103,198 @@ def run_backtest(
     short_score: pd.Series,
     atr_series: pd.Series,
     cfg: BacktestConfig | None = None,
+    *,
+    confirm_long_score: pd.Series | None = None,
+    confirm_short_score: pd.Series | None = None,
+    kill_switch: Callable[[int], bool] | None = None,
 ) -> BacktestResult:
     cfg = cfg or BacktestConfig()
-    cost = CostModel(cfg.commission_rate, cfg.slippage_ticks, cfg.tick_size)
-    equity = cfg.starting_equity
-    eq_points: list[float] = []
-    trades: list[Trade] = []
+    n = len(df)
+    if n == 0:
+        return BacktestResult(starting_equity=cfg.starting_equity, final_equity=cfg.starting_equity)
 
-    pos: dict[str, object] | None = None
-    peak = cfg.starting_equity
+    idx = pd.DatetimeIndex(df.index)
+    o = df["open"].to_numpy(dtype=float)
+    h = df["high"].to_numpy(dtype=float)
+    lo = df["low"].to_numpy(dtype=float)
+    c = df["close"].to_numpy(dtype=float)
+    atr = atr_series.to_numpy(dtype=float)
+    ls = long_score.to_numpy(dtype=float)
+    ss = short_score.to_numpy(dtype=float)
+    cl = confirm_long_score.to_numpy(dtype=float) if confirm_long_score is not None else None
+    cs = confirm_short_score.to_numpy(dtype=float) if confirm_short_score is not None else None
+
+    core_cfg = CoreConfig(
+        point_value=cfg.point_value, commission_rate=cfg.commission_rate,
+        starting_equity=cfg.starting_equity, go_per_contract=cfg.go_per_contract,
+        margin_buffer=cfg.margin_buffer, risk_pct_total=cfg.risk_pct, max_quantity=cfg.max_quantity,
+        stop_atr=cfg.stop_atr, trail_atr=cfg.trail_atr, entry_score=cfg.entry_score,
+        confirmation_score=cfg.confirm_score if cfg.confirm_score is not None else cfg.exit_score,
+        add_min_profit_pct=cfg.add_min_profit_pct, max_adds=cfg.max_adds,
+    )
+    engine = TradeDecisionEngine(core_cfg)
+    ledger = PortfolioLedger(core_cfg, starting_equity=cfg.starting_equity)
+    psm = PositionStateMachine()
+    adapter = HistoricalFillAdapter(core_cfg, slippage_ticks=cfg.slippage_ticks, tick=cfg.tick_size)
+    risk = RiskStateMachine(
+        max_dd_pct=cfg.max_drawdown_pct if cfg.max_drawdown_pct is not None else 1e9,
+        max_day_pct=cfg.max_daily_loss_pct if cfg.max_daily_loss_pct is not None else 1e9,
+        max_week_pct=cfg.max_weekly_loss_pct if cfg.max_weekly_loss_pct is not None else 1e9,
+    )
+
+    trades: list[Trade] = []
+    fills: list[FillEvent] = []
+    eq_points: list[float] = []
+    pending: Decision | None = None
+    side = ""
+    stop: Decimal | None = None
+    target = 0
+    cycle_entry_ts: datetime = idx[0].to_pydatetime()
+    cycle_entry_idx = 0
+    cycle_start_realized = Decimal("0")
+    cycle_start_fees = Decimal("0")
     halted = False
-    blocked_day = False
-    blocked_week = False
-    cur_day: object = None
-    cur_week: str | None = None
+    peak = cfg.starting_equity
     day_anchor = cfg.starting_equity
     week_anchor = cfg.starting_equity
-    n = len(df)
-    for i in range(1, n):
-        row = df.iloc[i]
-        bar_time = df.index[i]
+    cur_day: object = None
+    cur_week: str | None = None
 
-        if pos is not None:
-            side = str(pos["side"])
-            stop = Decimal(str(pos["stop"]))
-            qty = int(str(pos["qty"]))
-            entry = Decimal(str(pos["entry"]))
-            hit = float(row["low"]) <= float(stop) if side == "LONG" else float(row["high"]) >= float(stop)
+    def _close_cycle(exit_side: str, ts: datetime, exit_avg: Decimal, exit_qty: int, fill: FillEvent,
+                     reason: str, bar_i: int) -> None:
+        pnl = ledger.realized - cycle_start_realized - (ledger.fees - cycle_start_fees)
+        trades.append(Trade(exit_side, cycle_entry_ts, ts, exit_avg, fill.price, exit_qty, pnl,
+                            ledger.fees - cycle_start_fees, reason, bar_i - cycle_entry_idx))
+
+    for i in range(n):
+        ts = idx[i].to_pydatetime()
+        bar = Bar(ts, _D(o[i]), _D(h[i]), _D(lo[i]), _D(c[i]))
+
+        # 1) execute the decision formed at the previous bar close
+        if pending is not None:
+            dec = pending
+            pending = None
+            pre_realized, pre_fees = ledger.realized, ledger.fees
+            exit_avg = ledger.avg_price
+            exit_qty = abs(int(ledger.qty))
+            exit_side = side or dec.side
+            fill = adapter.fill(dec, bar, ts)
+            ledger.apply_fill(fill)
+            psm.on_fill(fill, ledger)
+            fills.append(fill)
+            if dec.action is Action.ENTER:
+                side = dec.side
+                stop = dec.stop_price
+                target = dec.target_qty
+                cycle_entry_ts = ts
+                cycle_entry_idx = i
+                cycle_start_realized = pre_realized
+                cycle_start_fees = pre_fees
+            elif dec.action is Action.ADD:
+                if stop is not None:
+                    be = engine.stop_after_add(side=side, avg_price=ledger.avg_price)
+                    stop = max(stop, be) if side == "LONG" else min(stop, be)
+            elif dec.action is Action.EXIT:
+                _close_cycle(exit_side, ts, exit_avg, exit_qty, fill, dec.reason or "exit", i)
+                side = ""
+                stop = None
+                target = 0
+                psm.pending = None
+
+        # 2) stop check on the current bar (hit by low/high, fill at stop or gap open)
+        if ledger.qty != 0 and stop is not None and side:
+            hit = lo[i] <= float(stop) if side == "LONG" else h[i] >= float(stop)
             if hit:
-                exit_px = cost.fill_price(stop, "SELL" if side == "LONG" else "BUY", is_entry=False)
-                fee = Decimal(str(pos["fee"])) + cost.commission(exit_px, qty, cfg.point_value)
-                sign = Decimal("1") if side == "LONG" else Decimal("-1")
-                pnl = (exit_px - entry) * cfg.point_value * Decimal(qty) * sign - fee
-                equity += pnl
-                trades.append(
-                    Trade(side, cast(datetime, pos["entry_time"]), bar_time, entry, exit_px, qty, pnl, fee, "stop",
-                          i - int(str(pos["entry_i"])))
-                )
-                pos = None
+                gap = (o[i] <= float(stop)) if side == "LONG" else (o[i] >= float(stop))
+                px = _D(o[i]) if gap else stop
+                dec = engine.exit_on_stop(side=side, price=px, stop=stop, qty=abs(int(ledger.qty)))
+                if dec.action is Action.EXIT:
+                    exit_avg = ledger.avg_price
+                    exit_qty = abs(int(ledger.qty))
+                    exit_side = side
+                    fill = adapter.fill_at(dec, px, ts)
+                    ledger.apply_fill(fill)
+                    psm.on_fill(fill, ledger)
+                    fills.append(fill)
+                    _close_cycle(exit_side, ts, exit_avg, exit_qty, fill, "stop", i)
+                    side = ""
+                    stop = None
+                    target = 0
+
+        # 3) trailing for the next bar (computed from this bar's extreme)
+        if ledger.qty != 0 and stop is not None and side and np.isfinite(atr[i]) and atr[i] > 0:
+            band = _D(float(atr[i]) * cfg.trail_atr)
+            if side == "LONG":
+                cand = bar.high - band
+                stop = cand if cand > stop else stop
             else:
-                atr_v = float(atr_series.iloc[i]) if np.isfinite(atr_series.iloc[i]) else 0.0
-                if atr_v > 0:
-                    if side == "LONG":
-                        cand = Decimal(str(row["high"])) - Decimal(str(cfg.trail_atr * atr_v))
-                        stop = max(stop, cand)
-                    else:
-                        cand = Decimal(str(row["low"])) + Decimal(str(cfg.trail_atr * atr_v))
-                        stop = min(stop, cand)
-                    pos["stop"] = str(stop)
-                # opposite confirmation exit at close
-                ls_i = float(short_score.iloc[i]) if np.isfinite(short_score.iloc[i]) else np.nan
-                if side == "LONG" and ls_i >= cfg.exit_score:
-                    exit_px = cost.fill_price(Decimal(str(row["close"])), "SELL", is_entry=False)
-                    fee = Decimal(str(pos["fee"])) + cost.commission(exit_px, qty, cfg.point_value)
-                    pnl = (exit_px - entry) * cfg.point_value * Decimal(qty) - fee
-                    equity += pnl
-                    trades.append(Trade(side, cast(datetime, pos["entry_time"]), bar_time, entry, exit_px, qty, pnl, fee,
-                                        "opposite", i - int(str(pos["entry_i"]))))
-                    pos = None
+                cand = bar.low + band
+                stop = cand if cand < stop else stop
 
-        if pos is None and i >= 2 and not halted and not blocked_day and not blocked_week:
-            atr_prev = float(atr_series.iloc[i - 1]) if np.isfinite(atr_series.iloc[i - 1]) else 0.0
-            ls = float(long_score.iloc[i - 1]) if np.isfinite(long_score.iloc[i - 1]) else np.nan
-            ss = float(short_score.iloc[i - 1]) if np.isfinite(short_score.iloc[i - 1]) else np.nan
-            side = ""
-            if np.isfinite(ls) and ls >= cfg.entry_score and (not np.isfinite(ss) or ls >= ss):
-                side = "LONG"
-            elif np.isfinite(ss) and ss >= cfg.entry_score:
-                side = "SHORT"
-            if side and atr_prev > 0:
-                entry_px = cost.fill_price(Decimal(str(row["open"])), "BUY" if side == "LONG" else "SELL",
-                                            is_entry=True)
-                stop_dist = Decimal(str(cfg.stop_atr * atr_prev))
-                stop_px = entry_px - stop_dist if side == "LONG" else entry_px + stop_dist
-                qty = _size(equity, stop_dist, cfg)
-                if qty > 0:
-                    fee = cost.commission(entry_px, qty, cfg.point_value)
-                    pos = {"side": side, "entry": str(entry_px), "stop": str(stop_px), "qty": qty,
-                           "entry_time": bar_time, "entry_i": i, "fee": str(fee)}
-        # mark-to-market equity (realised + unrealised)
-        if pos is not None:
-            q_ = int(str(pos["qty"]))
-            e_ = Decimal(str(pos["entry"]))
-            sgn = Decimal("1") if str(pos["side"]) == "LONG" else Decimal("-1")
-            unreal = (Decimal(str(row["close"])) - e_) * cfg.point_value * Decimal(q_) * sgn
-        else:
-            unreal = Decimal("0")
-        mtm = equity + unreal
-        day_key = bar_time.date()
-        week_key = bar_time.strftime("%G-%V")
+        # 4) mark-to-market, risk state, decisions at the bar close
+        mtm = ledger.equity(bar.close)
+        day_key = ts.date()
+        week_key = ts.strftime("%G-%V")
         if cur_day != day_key:
-            cur_day, day_anchor, blocked_day = day_key, mtm, False
+            cur_day, day_anchor = day_key, mtm
         if cur_week != week_key:
-            cur_week, week_anchor, blocked_week = week_key, mtm, False
-        if (cfg.max_daily_loss_pct is not None and day_anchor > 0
-                and float((day_anchor - mtm) / day_anchor * Decimal("100")) >= cfg.max_daily_loss_pct):
-            blocked_day = True
-        if (cfg.max_weekly_loss_pct is not None and week_anchor > 0
-                and float((week_anchor - mtm) / week_anchor * Decimal("100")) >= cfg.max_weekly_loss_pct):
-            blocked_week = True
-        if equity > peak:
-            peak = equity
-        if (cfg.max_drawdown_pct is not None and peak > 0
-                and float((peak - equity) / peak * Decimal("100")) >= cfg.max_drawdown_pct):
+            cur_week, week_anchor = week_key, mtm
+        if mtm > peak:
+            peak = mtm
+        emergency = bool(kill_switch(i)) if kill_switch is not None else False
+        state = risk.evaluate(equity=mtm, peak=peak, day_start=day_anchor, week_start=week_anchor,
+                             emergency=emergency)
+        if state in (RiskState.HALT, RiskState.EMERGENCY):
             halted = True
-        eq_points.append(float(mtm))
 
-    # close any remaining position at the last close
-    if pos is not None:
-        side = str(pos["side"])
-        entry = Decimal(str(pos["entry"]))
-        qty = int(str(pos["qty"]))
-        last_close = Decimal(str(df.iloc[-1]["close"]))
-        exit_px = cost.fill_price(last_close, "SELL" if side == "LONG" else "BUY", is_entry=False)
-        fee = Decimal(str(pos["fee"])) + cost.commission(exit_px, qty, cfg.point_value)
-        sign = Decimal("1") if side == "LONG" else Decimal("-1")
-        pnl = (exit_px - entry) * cfg.point_value * Decimal(qty) * sign - fee
-        equity += pnl
-        trades.append(Trade(side, cast(datetime, pos["entry_time"]), df.index[-1], entry, exit_px, qty, pnl, fee,
-                            "end_of_data", n - int(str(pos["entry_i"]))))
+        if pending is None:
+            if ledger.qty == 0:
+                if risk.allows_new_risk():
+                    l_v = float(ls[i]) if np.isfinite(ls[i]) else -1.0
+                    s_v = float(ss[i]) if np.isfinite(ss[i]) else -1.0
+                    a_v = _D(float(atr[i])) if np.isfinite(atr[i]) else Decimal("0")
+                    dec = engine.entry(long_score=l_v, short_score=s_v, price=bar.close, atr=a_v,
+                                       equity=mtm, free_margin=ledger.free_margin(bar.close))
+                    if dec.action is Action.ENTER:
+                        psm.on_decision(dec)
+                        pending = dec
+            else:
+                opp = float(ss[i]) if side == "LONG" else float(ls[i])
+                if np.isfinite(opp) and opp >= cfg.exit_score:
+                    dec = Decision(Action.EXIT, side=side, qty=abs(int(ledger.qty)), reason="opposite")
+                    psm.on_decision(dec)
+                    pending = dec
+                elif (cfg.confirm_score is not None and psm.state is PositionState.POSITION_50
+                      and psm.adds_done < cfg.max_adds):
+                    conf_arr = cl if side == "LONG" else cs
+                    conf = float(conf_arr[i]) if conf_arr is not None and np.isfinite(conf_arr[i]) else float("nan")
+                    if np.isfinite(conf):
+                        avg = ledger.avg_price
+                        profit = ((bar.close - avg) / avg * Decimal("100")) if side == "LONG" else \
+                            ((avg - bar.close) / avg * Decimal("100"))
+                        dec = engine.add(side=side, profit_pct=float(profit), m15_score=conf,
+                                         adds_done=psm.adds_done, target=target, current_qty=abs(int(ledger.qty)))
+                        if dec.action is Action.ADD:
+                            psm.on_decision(dec)
+                            pending = dec
 
-    curve = pd.Series(eq_points, index=df.index[1:])
-    return BacktestResult(trades=trades, equity_curve=curve, final_equity=equity,
-                          starting_equity=cfg.starting_equity, halted=halted)
+        if i >= 1:
+            eq_points.append(float(mtm))
+
+    # close any remaining position at the last close (no new decisions after the last bar)
+    if ledger.qty != 0 and side:
+        ts = idx[-1].to_pydatetime()
+        dec = Decision(Action.EXIT, side=side, qty=abs(int(ledger.qty)), reason="end_of_data")
+        exit_avg = ledger.avg_price
+        exit_qty = abs(int(ledger.qty))
+        exit_side = side
+        fill = adapter.fill_at(dec, _D(c[-1]), ts)
+        ledger.apply_fill(fill)
+        fills.append(fill)
+        _close_cycle(exit_side, ts, exit_avg, exit_qty, fill, "end_of_data", n - 1)
+
+    curve = pd.Series(eq_points, index=df.index[1:]) if len(eq_points) == n - 1 else pd.Series(eq_points)
+    adds = sum(1 for f in fills if f.action is Action.ADD)
+    return BacktestResult(trades=trades, equity_curve=curve,
+                          final_equity=ledger.equity(_D(c[-1])), starting_equity=cfg.starting_equity,
+                          halted=halted, adds=adds, fills=fills, final_risk_state=str(risk.state))

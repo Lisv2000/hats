@@ -186,3 +186,12 @@
   7 сообщений (last_price ack) → MARKET_DATA_SAMPLE.parquet; непрерывного рекордера/мониторинга нет.
 - 6C NOT STARTED (H19, модели A0–A4).
 - Тесты: 159 passed; ruff clean; mypy strict clean (101 файл).
+
+## 0.16.1 — Phase 6A.1: run_backtest on Unified Trading Core
+- `run_backtest` переведён на TradeDecisionEngine / PortfolioLedger / PositionStateMachine / RiskStateMachine /
+  HistoricalFillAdapter; собственная торговая логика удалена; `_size` делегирует `TradeDecisionEngine.size_target`.
+- Вход 50% + добор 50% (M15 confirm), безубыток после добора, стоп по low/high (гэп → open), slippage 1 тик.
+- `BacktestConfig` += confirm_score, add_min_profit_pct, max_adds; `BacktestResult` += adds, fills, final_risk_state;
+  `run_backtest` += keyword-only confirm_long_score / confirm_short_score / kill_switch.
+- 14 интеграционных тестов (tests/test_phase6a1_integration.py); 173 passed, ruff clean, mypy clean (102 файла).
+- Отчёт: reports/PHASE6A1_BACKTEST_INTEGRATION.md, PHASE6A1_BACKTEST_RESULTS.json.
