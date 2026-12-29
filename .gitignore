@@ -11,3 +11,6 @@ logs/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
+
+# research artifacts that may contain restricted (holdout) market data
+reports/*.parquet
