@@ -18,7 +18,6 @@ from hats.backtesting.engine import BacktestConfig, run_backtest
 from hats.broker.base import Broker
 from hats.broker.paper import PaperBroker
 from hats.core.clock import FakeClock
-from hats.indicators import atr as atr_indicator
 from hats.core.config import load_config
 from hats.core.models import Candle, Instrument, Timeframe
 from hats.core.trading_core import RiskState
