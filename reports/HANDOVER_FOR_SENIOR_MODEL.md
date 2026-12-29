@@ -148,6 +148,22 @@ P1 (данные):
 - **НЕ сделано**: TradeDecisionEngine/PortfolioLedger, golden replay, унификация цены входа/трейлинга, состояния RiskManager NORMAL/RESTRICTED/HALT/EMERGENCY (см. UNIFIED_CORE_REPORT.md).
 - **OOS**: FORWARD_OOS_PROTOCOL_V2.md (commit, sha256, power analysis: MDE ≈ 0.22% при n=100 … 0.05% при n=2000 при σ=1.2%).
 
+
+---
+
+## 0.6 PHASE 6 — CORE COMPLETION (2026-12-29, commit 9d9441c9)
+
+| Блок | Статус | Что сделано / чего нет |
+|---|---|---|
+| 6A Unified core | **PARTIAL** | `TradeDecisionEngine`, `PortfolioLedger`, `PositionStateMachine` (6 состояний), `RiskStateMachine` (NORMAL/RESTRICTED/HALT/EMERGENCY), `HistoricalFillAdapter`/`PaperFillAdapter`, `run_replay`; **golden replay PASS**: одинаковые события + модель исполнения → одинаковые трассы (SHA-256, 3 прогона). НЕ переведены `PaperLoop`/`run_backtest` на новое ядро |
+| 6B Stream | **PARTIAL** | SDK `t-tech-investments 1.55.1` в `.venv_sdk` (Py3.12); MarketDataStream read-only подключён, 7 сообщений (last_price sub ack), `MARKET_DATA_SAMPLE.parquet`; постоянный рекордер/мониторинг/автономный запуск — нет |
+| 6C H19 | **NOT STARTED** | H19 (cross-asset models A0–A4) не проводился; данные IMOEX/SBER/GAZP/LKOH/BR есть |
+
+- Изменения в ядре: `PortfolioLedger.apply_fill` — единственная точка мутации позиции; исполнение только после FillEvent;
+  вход — open следующего бара (не close сигнального); трейлинг применяется после бара, где рассчитан.
+- Тесты: 159 passed; ruff clean; mypy strict clean (101 файл).
+- NO EDGE FOUND сохраняется; LIVE_GATE закрыт.
+
 ## 1. Что просим у старшей модели
 
 1. Оценка **сигнальной части** (score по компонентам): почему на 75 днях M5 нет преимущества после издержек;

@@ -177,3 +177,12 @@
 - H14/H15: 28 тестов, 0 положительных net EV → NO EDGE FOUND; H19 — DATA UNAVAILABLE (данные SBER/GAZP/LKOH/BR есть, тест не проведён).
 - MarketDataStream: NOT CONNECTED (нужен gRPC-клиент); отчёты Phase 5 записаны; HANDOVER 0.5.
 - Тесты: 154 passed; ruff clean; mypy strict clean (98 файлов).
+
+## 0.16.0 — Phase 6: core completion (2026-12-29)
+- 6A PARTIAL: `hats.core.trading_core` (TradeDecisionEngine, PortfolioLedger, PositionStateMachine, RiskStateMachine,
+  HistoricalFillAdapter, PaperFillAdapter) + `hats.core.replay`; golden replay PASS (identical trace hash, 3 runs);
+  PaperLoop/run_backtest ещё не переведены на ядро.
+- 6B PARTIAL: SDK t-tech-investments 1.55.1 в .venv_sdk (Python 3.12), MarketDataStream read-only подключён,
+  7 сообщений (last_price ack) → MARKET_DATA_SAMPLE.parquet; непрерывного рекордера/мониторинга нет.
+- 6C NOT STARTED (H19, модели A0–A4).
+- Тесты: 159 passed; ruff clean; mypy strict clean (101 файл).

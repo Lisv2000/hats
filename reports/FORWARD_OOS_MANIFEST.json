@@ -1,0 +1,37 @@
+{
+  "generated_at": "2026-12-29T09:47:35.139911+00:00",
+  "git_commit": "9d9441c9111bb8007c08481a978b009016ed5b8b",
+  "research_cutoff": "2026-12-29",
+  "data_sha256": {
+    "BR_5m.parquet": "b500889647cb0b8e9c01142e1dd3ead0aaaacd9cae008d19e663786b2f2b2650",
+    "GAZP_5m.parquet": "b8ec55861e8877321d3fc1e3ba358fd64499cd3d08eeb081347d92dc846f04fb",
+    "IMOEX_15m.parquet": "a97bbb9ccc785c1472106d1b159bcf8c4d67c7e1f6ecd8bbe042478fe980cabe",
+    "IMOEX_1h.parquet": "e7979e4df763a6c040071e68c0d496d153a92be1d2bfc831a5c1e6c07760e2b2",
+    "IMOEX_5m.parquet": "96b6c0ed5a7e628fef1713d00b80cd7bd3ea7023c25c54cd3d8eb970e224c4b0",
+    "IMOEXF_15m.parquet": "7f33fe64f8949d9a22904ed41397fb1551ffcd87f2edafb1608a2a69ec4763c8",
+    "IMOEXF_1h.parquet": "4325fe5e788029c6545eb9cad54c62eb7352efd6d05d54f9f173aaa26709f6a1",
+    "IMOEXF_5m.parquet": "aaa41ab9622986179ed47d8f5a3f6003349a4d63a819ecd1e36575e7a6e8d1c2",
+    "LKOH_5m.parquet": "83d0fc608383c3702fda09afafeb635e9ed835757585a7b3d605a5afcc6d19fe",
+    "SBER_5m.parquet": "e50dfc9a43b7b1e6b31ac02856946f15d8959fbb381e48943050fb01f3727e53"
+  },
+  "frozen_hypotheses": [
+    "H10",
+    "H11"
+  ],
+  "cost_model": {
+    "commission_per_side": 0.00025,
+    "slippage_ticks_per_side": 1,
+    "tick": 0.5
+  },
+  "params": {
+    "H10": "registry v3",
+    "H11": "registry v3"
+  },
+  "stat_rules": {
+    "test": "one-sided t (EV>0)",
+    "bootstrap": "day block, 300",
+    "fdr": "BH 5%",
+    "min_n": 100
+  },
+  "status": "NO EDGE FOUND (Phase 3-5)"
+}

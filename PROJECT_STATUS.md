@@ -172,6 +172,12 @@
 - Не реализовано: TradeDecisionEngine/PortfolioLedger, golden replay, унификация входа/трейлинга, состояния RiskManager.
 - Тесты: 154 passed; ruff clean; mypy strict clean (98 файлов).
 
+## Phase 6 — core completion (0.16.0)
+- 6A PARTIAL: единое ядро (decision/ledger/SM/adapters) + golden replay PASS; не подключено к PaperLoop/run_backtest.
+- 6B PARTIAL: SDK t-tech-investments 1.55.1 (.venv_sdk), MarketDataStream подключён, 7 сообщений last_price (sample parquet).
+- 6C NOT STARTED: H19 cross-asset (данные есть).
+- Тесты: 159 passed; ruff clean; mypy strict clean (101 файл).
+
 ## Ограничения
 - LIVE не включался, реальные заявки не отправлялись.
 - Стриминг котировок в REST недоступен (gRPC) — на этапах 2–8 PAPER работает на polling.
