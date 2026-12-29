@@ -369,8 +369,7 @@ class RiskStateMachine:
             # completion needs evidence of recovery, not only elapsed time:
             # equity must have improved by recovery_progress_min_pct since the recovery start,
             # OR the lifetime drawdown itself must be back below the exit threshold
-            progress_ok = (self.recovery_progress_pct() >= self.policy.recovery_progress_min_pct
-                           or self.lifetime_drawdown_pct() <= self.policy.recovery_exit_dd_pct)
+            progress_ok = self.recovery_progress_pct() >= self.policy.recovery_progress_min_pct
             if (ts is not None and self.recovery_since is not None
                     and dd_epoch <= self.policy.recovery_exit_dd_pct
                     and day_loss < self.policy.recovery_exit_day_loss_pct

@@ -18,6 +18,7 @@ from hats.backtesting.engine import BacktestConfig, run_backtest
 from hats.broker.base import Broker
 from hats.broker.paper import PaperBroker
 from hats.core.clock import FakeClock
+from hats.indicators import atr as atr_indicator
 from hats.core.config import load_config
 from hats.core.models import Candle, Instrument, Timeframe
 from hats.core.trading_core import RiskState
@@ -56,6 +57,7 @@ class Market(Broker):
         self._candles = candles
         self._price = Decimal(str(candles[-1].close))
         self.fail = False
+        self.freeze_at: Any = None  # frozen feed: no candle newer than this is served
 
     def set_price(self, price: Decimal) -> None:
         self._price = price
@@ -69,7 +71,10 @@ class Market(Broker):
 
             raise BrokerUnavailableError("down")
         src = self._candles if timeframe is Timeframe.M5 else []
-        return [c for c in src if c.open_time + timedelta(minutes=5) <= end]
+        out = [c for c in src if c.open_time + timedelta(minutes=5) <= end]
+        if self.freeze_at is not None:
+            out = [c for c in out if c.open_time < self.freeze_at]
+        return out
 
     async def get_last_price(self, symbol: str) -> Decimal:
         return self._price
@@ -116,7 +121,7 @@ def run_backtest_contour(bars: list[Candle], limit: dict[str, float] | None = No
     long_s = pd.Series([_signal_at(k)[0] for k in range(len(bars))], index=df.index)
     short_s = pd.Series(0.0, index=df.index)
     atr = pd.Series(2.0, index=df.index)
-    cfg = BacktestConfig(entry_score=65.0, exit_score=75.0, stop_atr=1.5, trail_atr=2.0, risk_pct=0.3,
+    cfg = BacktestConfig(entry_score=65.0, exit_score=75.0, stop_atr=1.5, trail_atr=2.0, risk_pct=1.0,
                          max_quantity=40, commission_rate=Decimal("0.00025"), slippage_ticks=0,
                          max_drawdown_pct=lim["max_drawdown_pct"], max_daily_loss_pct=lim["max_daily_loss_pct"],
                          max_weekly_loss_pct=lim["max_weekly_loss_pct"], cooldown_minutes=0)
@@ -136,8 +141,10 @@ def _drive(states: list[dict[str, Any]], loop: Any, bars: list[Candle], broker: 
             clock.set(bars[k].open_time + timedelta(minutes=5))
             nxt = bars[k + 1].open if k + 1 < len(bars) else bars[k].close
             broker.set_price("IMOEXF", Decimal(str(nxt)))
+            # snapshot BEFORE the cycle: a decision on bar k close lands on bar k+1
+            # in the backtest (fill at next bar open), so state must be taken one cycle earlier
+            states.append(loop.snapshot(Decimal(str(bars[k - 1].close))))
             await loop.run_once()
-            states.append(loop.snapshot(Decimal(str(bars[k].close))))
 
     asyncio.run(go())
 
@@ -378,6 +385,7 @@ async def test_live_loop_restrictions_are_in_the_risk_machine() -> None:
     assert r["action"] in ("opened", "no_signal", "cooldown")
     assert loop._risk.active_restrictions() == []
     # stale market data -> STALE_DATA restriction and no new risk
+    market.freeze_at = bars[2].open_time + timedelta(minutes=5)  # feed outage: no new bars
     clock.advance(3600)
     r2 = await loop.run_once()
     assert r2["action"] == "stale_data"
