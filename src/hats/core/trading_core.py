@@ -264,8 +264,14 @@ class TradeDecisionEngine:
             return Decision(Action.HOLD, reason="no signal")
         stop_dist = atr * Decimal(str(self.cfg.stop_atr))
         target = self.size_target(equity=equity, free_margin=free_margin, stop_distance=stop_dist)
+        _t0 = target
         if size_cap is not None:
             target = min(target, max(int(size_cap), 0))
+        import os
+        if os.environ.get("HATS_ENTRY_TRACE"):
+            print(f"[entry_trace] px={price} atr={atr} target_before={_t0} size_cap={size_cap} "
+                  f"target_after={target} first={target // 2} max_qty={self.cfg.max_quantity} "
+                  f"risk_mult={size_multiplier}")
         if size_multiplier != 1.0:
             target = int(target * size_multiplier)
         if target < 2:
