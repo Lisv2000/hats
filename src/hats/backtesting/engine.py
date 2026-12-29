@@ -56,6 +56,7 @@ class BacktestConfig:
     add_min_profit_pct: float = 0.25
     confirm_score: float | None = None  # M15-confirmation threshold; None -> adds disabled
     max_adds: int = 1
+    cooldown_minutes: float = 0.0
 
 
 @dataclass
@@ -82,6 +83,8 @@ class BacktestResult:
     adds: int = 0
     fills: list[FillEvent] = field(default_factory=list)
     final_risk_state: str = ""  # NORMAL | RESTRICTED | HALT | EMERGENCY at the last bar
+    state_log: list[dict[str, str]] = field(default_factory=list)  # trace=True only
+    fees_total: Decimal = Decimal("0")  # sum of all fill fees (ledger.fees)
 
 
 def _D(x: float) -> Decimal:
@@ -107,6 +110,7 @@ def run_backtest(
     confirm_long_score: pd.Series | None = None,
     confirm_short_score: pd.Series | None = None,
     kill_switch: Callable[[int], bool] | None = None,
+    trace: bool = False,
 ) -> BacktestResult:
     cfg = cfg or BacktestConfig()
     n = len(df)
@@ -131,6 +135,7 @@ def run_backtest(
         stop_atr=cfg.stop_atr, trail_atr=cfg.trail_atr, entry_score=cfg.entry_score,
         confirmation_score=cfg.confirm_score if cfg.confirm_score is not None else cfg.exit_score,
         add_min_profit_pct=cfg.add_min_profit_pct, max_adds=cfg.max_adds,
+        cooldown_minutes=cfg.cooldown_minutes,
     )
     engine = TradeDecisionEngine(core_cfg)
     ledger = PortfolioLedger(core_cfg, starting_equity=cfg.starting_equity)
@@ -159,9 +164,25 @@ def run_backtest(
     week_anchor = cfg.starting_equity
     cur_day: object = None
     cur_week: str | None = None
+    last_exit_ts: datetime | None = None
+
+    state_log: list[dict[str, str]] = []
+
+    def _snap(phase: str, ts: datetime, bar_close: Decimal) -> None:
+        if trace:
+            fin = ledger.financials(bar_close)
+            state_log.append({"phase": phase, "ts": ts.isoformat(), "psm": str(psm.state),
+                              "risk": str(risk.state), "qty": str(ledger.qty), "avg": str(ledger.avg_price),
+                              "realized": str(ledger.realized), "fees": str(ledger.fees),
+                              "stop": "" if stop is None else str(stop),
+                              "unrealized": fin["unrealized"], "funding": fin["funding"], "cash": fin["cash"],
+                              "equity": fin["equity"], "used_margin": fin["used_margin"],
+                              "free_margin": fin["free_margin"]})
 
     def _close_cycle(exit_side: str, ts: datetime, exit_avg: Decimal, exit_qty: int, fill: FillEvent,
                      reason: str, bar_i: int) -> None:
+        nonlocal last_exit_ts
+        last_exit_ts = ts
         pnl = ledger.realized - cycle_start_realized - (ledger.fees - cycle_start_fees)
         trades.append(Trade(exit_side, cycle_entry_ts, ts, exit_avg, fill.price, exit_qty, pnl,
                             ledger.fees - cycle_start_fees, reason, bar_i - cycle_entry_idx))
@@ -201,6 +222,9 @@ def run_backtest(
                 target = 0
                 psm.pending = None
 
+        if pending is None and fills and fills[-1].ts == ts and fills[-1].action is not Action.EXIT and trace:
+            _snap("after_fill", ts, bar.close)
+
         # 2) stop check on the current bar (hit by low/high, fill at stop or gap open)
         if ledger.qty != 0 and stop is not None and side:
             hit = lo[i] <= float(stop) if side == "LONG" else h[i] >= float(stop)
@@ -223,13 +247,7 @@ def run_backtest(
 
         # 3) trailing for the next bar (computed from this bar's extreme)
         if ledger.qty != 0 and stop is not None and side and np.isfinite(atr[i]) and atr[i] > 0:
-            band = _D(float(atr[i]) * cfg.trail_atr)
-            if side == "LONG":
-                cand = bar.high - band
-                stop = cand if cand > stop else stop
-            else:
-                cand = bar.low + band
-                stop = cand if cand < stop else stop
+            stop = engine.trail_stop(side=side, stop=stop, high=bar.high, low=bar.low, atr=_D(float(atr[i])))
 
         # 4) mark-to-market, risk state, decisions at the bar close
         mtm = ledger.equity(bar.close)
@@ -253,13 +271,18 @@ def run_backtest(
                     l_v = float(ls[i]) if np.isfinite(ls[i]) else -1.0
                     s_v = float(ss[i]) if np.isfinite(ss[i]) else -1.0
                     a_v = _D(float(atr[i])) if np.isfinite(atr[i]) else Decimal("0")
+                    since = ((ts - last_exit_ts).total_seconds() / 60.0
+                             if last_exit_ts is not None else None)
                     dec = engine.entry(long_score=l_v, short_score=s_v, price=bar.close, atr=a_v,
-                                       equity=mtm, free_margin=ledger.free_margin(bar.close))
+                                       equity=mtm, free_margin=ledger.free_margin(bar.close),
+                                       minutes_since_exit=since)
                     if dec.action is Action.ENTER:
                         psm.on_decision(dec)
                         pending = dec
             else:
-                opp = float(ss[i]) if side == "LONG" else float(ls[i])
+                opp_arr = (cs if side == "LONG" else cl) if (cl is not None and cs is not None) else (
+                    ss if side == "LONG" else ls)
+                opp = float(opp_arr[i])
                 if np.isfinite(opp) and opp >= cfg.exit_score:
                     dec = Decision(Action.EXIT, side=side, qty=abs(int(ledger.qty)), reason="opposite")
                     psm.on_decision(dec)
@@ -278,6 +301,7 @@ def run_backtest(
                             psm.on_decision(dec)
                             pending = dec
 
+        _snap("end_bar", ts, bar.close)
         if i >= 1:
             eq_points.append(float(mtm))
 
@@ -297,4 +321,5 @@ def run_backtest(
     adds = sum(1 for f in fills if f.action is Action.ADD)
     return BacktestResult(trades=trades, equity_curve=curve,
                           final_equity=ledger.equity(_D(c[-1])), starting_equity=cfg.starting_equity,
-                          halted=halted, adds=adds, fills=fills, final_risk_state=str(risk.state))
+                          halted=halted, adds=adds, fills=fills, final_risk_state=str(risk.state),
+                          state_log=state_log, fees_total=ledger.fees)

@@ -195,3 +195,14 @@
   `run_backtest` += keyword-only confirm_long_score / confirm_short_score / kill_switch.
 - 14 интеграционных тестов (tests/test_phase6a1_integration.py); 173 passed, ruff clean, mypy clean (102 файла).
 - Отчёт: reports/PHASE6A1_BACKTEST_INTEGRATION.md, PHASE6A1_BACKTEST_RESULTS.json.
+
+## 0.16.2 — Phase 6A.2 / 6A.2.1: PaperLoop on Unified Trading Core + financial parity (PASS)
+- PaperLoop переведён на ядро (TradeDecisionEngine, PortfolioLedger, PositionStateMachine, RiskStateMachine, PaperFillAdapter);
+  собственная торговая логика удалена; ledger/psm/stop/якоря риска персистятся (schema 2); reconcile-блок при расхождении с брокером.
+- Ядро: `PortfolioLedger.financials()`, `to_dict/restore`, `target_qty` в PSM, `cooldown_minutes`,
+  gates `add_confirm_timeout_min`/`add_max_distance_atr` (не игнорируются), `initial_stop`/`trail_stop`, корректный знак слиппеджа на выходе.
+- Golden Replay parity: 133/133 заполнений идентичны; per-fill и накопленные комиссии совпадают (8043.64);
+  realized/unrealized/funding/cash/equity/used_margin/free_margin совпадают; 58 стоп-выходов со сдвигом метки времени на бар (цены идентичны).
+- Первопричина расхождения 107.75 ₽ — агрегация в отчёте (end_of_data фил бэктеста), исправлено разделением величин.
+- Тесты: 194 passed (21 в test_phase6a2_paper_integration.py), ruff clean, mypy clean (103 файла).
+- Отчёты: PHASE6A2_PAPER_INTEGRATION.md, PHASE6A2_PARITY_RESULTS.json, PHASE6A2_RISK_STATE_AUDIT.md, PHASE6A2_1_FINAL_ACCEPTANCE.md.

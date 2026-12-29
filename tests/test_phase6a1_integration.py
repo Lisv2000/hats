@@ -89,7 +89,8 @@ def test_add_second_half_on_m15_confirmation() -> None:
     df, atr = _frame(closes)
     long_s, short_s = _scores(df.index, 10, 80.0)
     conf = pd.Series(90.0, index=df.index)
-    res = run_backtest(df, long_s, short_s, atr, cfg, confirm_long_score=conf, confirm_short_score=conf)
+    conf_s = pd.Series(0.0, index=df.index)  # no opposite (SHORT) M15 confirmation
+    res = run_backtest(df, long_s, short_s, atr, cfg, confirm_long_score=conf, confirm_short_score=conf_s)
     assert res.adds == 1
     adds = [f for f in res.fills if f.action is Action.ADD]
     assert len(adds) == 1
@@ -129,7 +130,8 @@ def test_stop_after_add_moves_to_breakeven() -> None:
     df, atr = _frame(closes)
     long_s, short_s = _scores(df.index, 10, 80.0)
     conf = pd.Series(90.0, index=df.index)
-    res = run_backtest(df, long_s, short_s, atr, cfg, confirm_long_score=conf, confirm_short_score=conf)
+    conf_s = pd.Series(0.0, index=df.index)  # no opposite (SHORT) M15 confirmation
+    res = run_backtest(df, long_s, short_s, atr, cfg, confirm_long_score=conf, confirm_short_score=conf_s)
     assert res.adds == 1
     t = res.trades[0]
     assert t.reason == "stop"

@@ -429,3 +429,19 @@ PYTHONPATH=src .venv/Scripts/python.exe scripts/dashboard.py --now 2026-12-29T05
   полная история — 27 сделок, 4 добора, net −18 646 ₽, PF 0.127, RESTRICTED; без гейтов — 2542 сделки, 346 доборов, PF 0.249, DD 99.15%.
 - Тесты 173 passed; ruff clean; mypy clean (102 файла). Отчёт: PHASE6A1_BACKTEST_INTEGRATION.md.
 - Ограничение: PaperLoop не переведён на ядро.
+
+---
+
+## 0.8 PHASE 6A.2 / 6A.2.1 — PAPER LOOP ON UNIFIED CORE + FINANCIAL PARITY (PASS)
+
+- `src/hats/app/paper_loop.py` переведён на ядро: entry/add/exit_on_stop/stop_after_add/trail_stop/initial_stop, ledger — единственный источник денег,
+  PSM с персистом, RiskStateMachine с якорями, PaperFillAdapter с идемпотентным fill_id; reconcile-блок при расхождении ledger ↔ брокер.
+- Golden Replay (1500 баров M5, одинаковые сигналы/M15/as-of/конфиг/slippage 0): 133/133 филов идентичны (action, side, qty, price, fee);
+  fees per-fill и cumulative совпадают (8043.64); financial_identical: realized 1029.629, unrealized 350.00, funding 0, cash 392985.989,
+  equity 393335.989, used 0, free 393335.989; PSM POSITION_100; 75 state-check, 0 расхождений.
+- Первопричина «107.75»: отчёт суммировал Trade.fees по 59 сделкам, включая end_of_data-закрытие (134-й фил, fee 107.75), которого нет у PaperLoop.
+  Исправлено разделением fees / fees_including_end_of_data_close; критерии приёмки ужесточены (per-fill комиссии, cumulative, полный финансовый снимок).
+- Время: 58 сдвинутых филов — все стоп-выходы, цены идентичны (diff 0), сдвиг ровно 5 мин (метка open у бэктеста, close у бумаги).
+  Lookahead нет (стоп до бара, удар по low/high закрытого бара, цена не лучше стопа). Для live требуется реальная стоп-заявка до начала бара.
+- Настройки add_confirm_timeout_min / add_max_distance_atr перенесены в ядро (при None — прежнее поведение).
+- Тесты: 194 passed; ruff clean; mypy clean (103). Отчёты: PHASE6A2_*, PHASE6A2_1_FINAL_ACCEPTANCE.md. Phase 6A.2 принята.

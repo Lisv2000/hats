@@ -1,11 +1,14 @@
-"""PAPER trading loop: closed M5 candles -> signals -> risk -> paper orders -> stop -> JSON state.
+"""PAPER trading loop on the Unified Trading Core (Phase 6A.2).
 
-Design notes:
-- Signals are computed on CLOSED candles only (the last bar in the feed must be complete).
-- Only the paper broker is used; no LIVE path exists in this module.
-- Stop state (entry/stop/extreme) and equity anchors (day/week/peak) persist in a JSON file,
-  so a restart resumes the same protection instead of opening a duplicate position.
-- Any unexpected exception trips the kill switch: new entries are blocked until reset.
+The loop no longer implements entry/add/stop/trailing/PnL logic itself:
+- TradeDecisionEngine   -> entry (50%), add (50% on M15 confirmation), exit_on_stop, stop_after_add, trail_stop
+- PortfolioLedger       -> the only source of position and money state (qty, avg price, realized, fees, equity)
+- PositionStateMachine  -> FLAT / ENTRY_PENDING / POSITION_50 / ADD_PENDING / POSITION_100 / EXIT_PENDING
+- RiskStateMachine      -> NORMAL / RESTRICTED / HALT / EMERGENCY with persisted anchors
+- PaperFillAdapter      -> FillEvent for every broker fill (fee model), idempotent by fill_id
+
+The broker (PaperBroker) is only the execution venue: it receives market orders and returns fills.
+Signals are computed on CLOSED candles only. No LIVE path exists in this module.
 """
 
 from __future__ import annotations
@@ -13,13 +16,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pandas as pd
 
@@ -28,26 +31,26 @@ from hats.broker.paper import DEFAULT_COMMISSION_RATE, PaperBroker
 from hats.core.clock import Clock
 from hats.core.config import AppConfig
 from hats.core.logging import log_event
-from hats.core.models import Candle, OrderRequest, OrderType, Side, Timeframe
-from hats.execution.stop_manager import (
-    StopState,
-    breakeven_stop,
-    initial_stop,
-    stop_distance,
-    trailing_stop,
+from hats.core.models import Candle, OrderRequest, OrderType, Position, Side, Timeframe
+from hats.core.trading_core import (
+    Action,
+    CoreConfig,
+    Decision,
+    FillEvent,
+    PaperFillAdapter,
+    PortfolioLedger,
+    PositionState,
+    PositionStateMachine,
+    RiskState,
+    RiskStateMachine,
+    TradeDecisionEngine,
 )
 from hats.indicators import atr as atr_indicator
-from hats.risk import KillSwitch, RiskLimits, RiskManager, RiskState
+from hats.risk import KillSwitch
 from hats.storage.store import StateStore
-from hats.strategy import (
-    WEIGHTS_M5,
-    WEIGHTS_M15,
-    component_signals,
-    evaluate_add,
-    opposite_confirmation,
-    plan_scaled_entry,
-    score_series,
-)
+from hats.strategy import WEIGHTS_M5, WEIGHTS_M15, component_signals, score_series
+
+STATE_SCHEMA = 2
 
 
 @dataclass(frozen=True)
@@ -63,6 +66,8 @@ class LoopSettings:
     exit_on_opposite_m15: bool = True  # close on opposite M15 confirmation >= confirmation_score
     m15_bars_window: int = 96
     m15_min_bars: int = 20
+    # Kept for backward compatibility of call sites; the unified core has no timeout/distance gate
+    # (both are None in the default configuration, i.e. disabled).
     add_confirm_timeout_min: int | None = None
     add_max_distance_atr: float | None = None
 
@@ -108,16 +113,6 @@ def default_signal_fn(df: pd.DataFrame) -> SignalSnapshot:
     return SignalSnapshot(long_score=long_score, short_score=short_score, atr=atr_value)
 
 
-def _stop_to_dict(st: StopState) -> dict[str, str]:
-    return {"side": st.side, "entry_price": str(st.entry_price), "stop_price": str(st.stop_price),
-            "atr_at_entry": str(st.atr_at_entry), "extreme_price": str(st.extreme_price)}
-
-
-def _stop_from_dict(d: dict[str, str]) -> StopState:
-    return StopState(d["side"], Decimal(d["entry_price"]), Decimal(d["stop_price"]),
-                     Decimal(d["atr_at_entry"]), Decimal(d["extreme_price"]))
-
-
 class PaperLoop:
     def __init__(
         self,
@@ -144,31 +139,139 @@ class PaperLoop:
         self._control: ControlFile | None = ControlFile(control_path) if control_path else None
         self._logger = logger or logging.getLogger("hats.loop")
         self._kill = KillSwitch()
-        self._risk = RiskManager(RiskLimits.from_config(cfg.risk), self._kill)
+
+        # Unified core objects; configuration is refreshed on every cycle (GO depends on the instrument).
+        self._core_cfg = self._build_core_cfg(go=None)
+        self._engine = TradeDecisionEngine(self._core_cfg)
+        self._adapter = PaperFillAdapter(self._core_cfg, slippage_ticks=0)  # the broker applies its own slippage
+        self._ledger = PortfolioLedger(self._core_cfg, starting_equity=self._settings.starting_equity)
+        self._psm = PositionStateMachine()
+        self._risk = RiskStateMachine(
+            max_dd_pct=float(cfg.risk.max_drawdown_pct),
+            max_day_pct=float(cfg.risk.max_daily_loss_pct),
+            max_week_pct=float(cfg.risk.max_weekly_loss_pct),
+        )
         self._state: dict[str, Any] = self._default_state()
+        self._fills: list[FillEvent] = []
         self._load_state()
+
+    # ------------------------------------------------------------- core config
+    def _build_core_cfg(self, go: Decimal | None) -> CoreConfig:
+        s = self._settings
+        return CoreConfig(
+            point_value=Decimal("10"),
+            commission_rate=DEFAULT_COMMISSION_RATE,
+            starting_equity=s.starting_equity,
+            go_per_contract=go if go is not None and go > 0 else None,
+            risk_pct_total=float(self._cfg.risk.max_trade_risk_pct),
+            max_quantity=s.max_quantity,
+            stop_atr=float(self._cfg.risk.stop_loss_atr),
+            trail_atr=float(self._cfg.risk.trailing_stop_atr),
+            entry_score=float(self._cfg.scaling.entry_score),
+            confirmation_score=float(self._cfg.scaling.confirmation_score),
+            add_min_profit_pct=s.add_min_profit_pct,
+            max_adds=int(self._cfg.scaling.max_initial_adds),
+            cooldown_minutes=float(s.cooldown_minutes),
+            add_confirm_timeout_min=(float(s.add_confirm_timeout_min)
+                                     if s.add_confirm_timeout_min is not None else None),
+            add_max_distance_atr=(float(s.add_max_distance_atr)
+                                  if s.add_max_distance_atr is not None else None),
+        )
 
     # ------------------------------------------------------------- state
     def _default_state(self) -> dict[str, Any]:
         start = str(self._settings.starting_equity)
-        return {"stop": None, "last_exit": None, "day": None, "week": None, "day_start_equity": start,
-                "week_start_equity": start, "peak_equity": start, "cycles": 0,
-                "target_qty": 0, "adds_done": 0, "opened_at": None}
+        return {"schema": STATE_SCHEMA, "ledger": None, "psm": None, "stop": None, "side": "",
+                "opened_at": None, "last_exit": None, "day": None, "week": None,
+                "day_start_equity": start, "week_start_equity": start, "peak_equity": start,
+                "reconcile_required": False, "cycles": 0}
 
     def _load_state(self) -> None:
-        if self._state_path is not None and self._state_path.exists():
-            try:
-                loaded = json.loads(self._state_path.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict):
-                    self._state.update(loaded)
-            except (OSError, json.JSONDecodeError):
-                pass
+        if self._state_path is None or not self._state_path.exists():
+            return
+        try:
+            loaded = json.loads(self._state_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+        if not isinstance(loaded, dict):
+            return
+        if loaded.get("schema") == STATE_SCHEMA:
+            self._state.update(loaded)
+            if isinstance(loaded.get("ledger"), dict):
+                self._ledger.restore(loaded["ledger"])
+            if isinstance(loaded.get("psm"), dict):
+                self._psm.restore(loaded["psm"])
+        else:
+            # legacy state (schema 1): keep anchors/stop, adopt the position from the broker on the first cycle
+            for key in ("day", "week", "day_start_equity", "week_start_equity", "peak_equity",
+                        "last_exit", "opened_at", "cycles"):
+                if key in loaded:
+                    self._state[key] = loaded[key]
+            raw_stop = loaded.get("stop")
+            if isinstance(raw_stop, dict):
+                self._state["stop"] = str(raw_stop.get("stop_price", "")) or None
+                self._state["side"] = str(raw_stop.get("side", ""))
+            self._state["ledger"] = None
 
     def _save_state(self) -> None:
         if self._state_path is not None:
             self._state_path.write_text(json.dumps(self._state, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    def _refresh_risk_state(self, now: datetime, equity: Decimal) -> RiskState:
+    def _persist(self) -> None:
+        st = self._state
+        st["ledger"] = self._ledger.to_dict()
+        st["psm"] = self._psm.to_dict()
+        st["risk_state"] = self._risk.state.value
+        self._save_state()
+
+    # ------------------------------------------------------------- reconciliation
+    def _adopt(self, pos_row: Position | None, broker_qty: int) -> None:
+        """Adopt the broker position into the ledger (fresh start or manual reconciliation)."""
+        fees = sum((f.commission for f in self._store.list_fills()), Decimal("0"))
+        self._ledger.fees = fees
+        if broker_qty == 0 or pos_row is None:
+            self._ledger.qty = 0
+            self._ledger.avg_price = Decimal("0")
+            self._psm.state = PositionState.FLAT
+            self._psm.target_qty = 0
+            self._psm.adds_done = 0
+            self._state["side"] = ""
+            self._state["stop"] = None
+            return
+        self._ledger.qty = broker_qty
+        self._ledger.avg_price = pos_row.avg_price
+        self._ledger.realized = pos_row.realized_pnl
+        self._psm.state = PositionState.POSITION_50
+        self._state["side"] = "LONG" if broker_qty > 0 else "SHORT"
+        self._state["stop"] = None  # re-derived from ATR on the next cycle
+
+    def _reconcile(self, pos_row: Position | None, broker_qty: int) -> None:
+        st = self._state
+        ledger_qty = int(self._ledger.qty)
+        if broker_qty == ledger_qty:
+            st["reconcile_required"] = False
+            if broker_qty != 0 and not st.get("side"):
+                st["side"] = "LONG" if ledger_qty > 0 else "SHORT"
+            return
+        if st.get("ledger") is None:
+            # no trusted ledger state yet: adopt the venue position instead of blocking
+            self._adopt(pos_row, broker_qty)
+            st["reconcile_required"] = False
+            return
+        st["reconcile_required"] = True
+
+    async def reconcile(self) -> dict[str, Any]:
+        """Manual reconciliation: adopt the broker position into the ledger and lift the block."""
+        positions = await self._broker.get_positions()
+        pos_row = next((p for p in positions if p.symbol == self._settings.symbol), None)
+        broker_qty = int(pos_row.quantity) if pos_row is not None else 0
+        self._adopt(pos_row, broker_qty)
+        self._state["reconcile_required"] = False
+        self._persist()
+        return {"action": "reconciled", "broker_qty": broker_qty, "ledger_qty": int(self._ledger.qty)}
+
+    # ------------------------------------------------------------- risk anchors
+    def _refresh_anchors(self, now: datetime, equity: Decimal) -> None:
         st = self._state
         today = now.date().isoformat()
         iso = now.isocalendar()
@@ -181,8 +284,26 @@ class PaperLoop:
             st["week_start_equity"] = str(equity)
         peak = max(Decimal(str(st.get("peak_equity", equity))), equity)
         st["peak_equity"] = str(peak)
-        return RiskState(equity=equity, day_start_equity=Decimal(str(st["day_start_equity"])),
-                         week_start_equity=Decimal(str(st["week_start_equity"])), peak_equity=peak)
+
+    def _minutes_since_open(self, now: datetime) -> float | None:
+        opened = self._state.get("opened_at")
+        if not opened:
+            return None
+        try:
+            opened_dt = datetime.fromisoformat(str(opened))
+        except ValueError:
+            return None
+        return (now - opened_dt).total_seconds() / 60.0
+
+    def _minutes_since_exit(self, now: datetime) -> float | None:
+        last = self._state.get("last_exit")
+        if not last:
+            return None
+        try:
+            last_dt = datetime.fromisoformat(str(last))
+        except ValueError:
+            return None
+        return (now - last_dt).total_seconds() / 60.0
 
     def _in_cooldown(self, now: datetime) -> bool:
         last = self._state.get("last_exit")
@@ -194,6 +315,66 @@ class PaperLoop:
             return False
         return now - last_dt < timedelta(minutes=self._settings.cooldown_minutes)
 
+    def _reset_position(self, now: datetime) -> None:
+        st = self._state
+        st["stop"] = None
+        st["side"] = ""
+        st["opened_at"] = None
+        st["last_exit"] = now.isoformat()
+
+    def _current_stop(self, side: str, price: Decimal, atr: Decimal) -> Decimal:
+        raw = self._state.get("stop")
+        if isinstance(raw, str) and raw:
+            return Decimal(raw)
+        if isinstance(raw, (int, float, Decimal)):
+            return Decimal(str(raw))
+        # restore fallback: same rule as the initial stop of the core
+        stop = self._engine.initial_stop(side=side, price=price, atr=atr if atr > 0 else Decimal("0.01"))
+        self._state["stop"] = str(stop)
+        return stop
+
+    # ------------------------------------------------------------- execution
+    async def _execute(self, decision: Decision, price: Decimal | None, now: datetime,
+                       kind: str = "FULL") -> FillEvent:
+        """Send a market order to the paper broker and record the fill in the core (ledger + PSM)."""
+        order_side = Side.SELL if decision.action is Action.EXIT and decision.side == "LONG" else (
+            Side.BUY if decision.action is Action.EXIT else (Side.BUY if decision.side == "LONG" else Side.SELL))
+        if price is not None:
+            self._broker.set_price(self._settings.symbol, price)
+        order = await self._broker.place_order(OrderRequest(
+            client_order_id=f"{decision.action.value.lower()}-{uuid4().hex}", symbol=self._settings.symbol,
+            side=order_side, order_type=OrderType.MARKET, quantity=decision.qty))
+        fills = self._store.fills_for_order(order.order_id)
+        fill_px = fills[-1].price if fills else await self._broker.get_last_price(self._settings.symbol)
+        self._psm.on_decision(decision)
+        fill = self._adapter.fill_at(decision, fill_px, now, kind)
+        fill = replace(fill, fill_id=f"{order.order_id}|{fill.fill_id}")
+        self._ledger.apply_fill(fill)
+        self._psm.on_fill(fill, self._ledger)
+        if not any(f.fill_id == fill.fill_id for f in self._fills):
+            self._fills.append(fill)
+        return fill
+
+    # ------------------------------------------------------------- diagnostics
+    @property
+    def fills(self) -> list[FillEvent]:
+        return list(self._fills)
+
+    @property
+    def ledger(self) -> PortfolioLedger:
+        return self._ledger
+
+    def snapshot(self, price: Decimal | None = None) -> dict[str, str]:
+        """Core state snapshot (used by the parity harness and diagnostics)."""
+        out = {"psm": self._psm.state.value, "risk": self._risk.state.value, "qty": str(self._ledger.qty),
+               "avg": str(self._ledger.avg_price), "realized": str(self._ledger.realized),
+               "fees": str(self._ledger.fees), "stop": str(self._state.get("stop") or "")}
+        if price is not None:
+            fin = self._ledger.financials(price)
+            for key in ("unrealized", "funding", "cash", "equity", "used_margin", "free_margin"):
+                out[key] = fin[key]
+        return out
+
     # ------------------------------------------------------------- loop
     async def run_once(self) -> dict[str, Any]:
         st = self._state
@@ -203,7 +384,7 @@ class PaperLoop:
         candles = await self._broker.get_candles(self._settings.symbol, Timeframe.M5, start, now)
         closed = sorted((c for c in candles if c.is_complete), key=lambda c: c.open_time)
         if len(closed) < self._settings.min_bars:
-            self._save_state()
+            self._persist()
             return {"action": "no_data", "bars": len(closed)}
 
         df = candles_to_frame(closed[-self._settings.bars_window:])
@@ -211,199 +392,148 @@ class PaperLoop:
         if self._settings.entry_timeframe.upper() == "M15":
             m15_snapshot = await self._m15_snapshot(now)
             if m15_snapshot is None:
-                self._save_state()
+                self._persist()
                 return {"action": "no_data", "bars": len(closed), "timeframe": "M15"}
             snap = m15_snapshot
+
+        instrument = await self._broker.get_instrument(self._settings.symbol)
+        self._core_cfg = self._build_core_cfg(go=instrument.initial_margin_buy)
+        self._core_cfg = replace(self._core_cfg, point_value=instrument.point_value)
+        self._engine = TradeDecisionEngine(self._core_cfg)
+        self._adapter = PaperFillAdapter(self._core_cfg, slippage_ticks=0)
+        self._ledger.cfg = self._core_cfg
+
+        m15_pair: tuple[float, float] | None
+        if self._settings.entry_timeframe.upper() == "M15":
+            m15_pair = (snap.long_score, snap.short_score)
+        else:
+            m15_pair = await self._m15_scores(now)
+
+        # --- reconciliation: the ledger must agree with the venue before any new risk
         positions = await self._broker.get_positions()
-        qty = Decimal("0")
-        realized = Decimal("0")
-        for p in positions:
-            realized += p.realized_pnl
-            if p.symbol == self._settings.symbol:
-                qty = p.quantity
-        equity = self._settings.starting_equity + realized
-        risk_state = self._refresh_risk_state(now, equity)
-        self._store.add_equity(now, equity, "paper_loop")
-        last_close = Decimal(str(closed[-1].close))
+        pos_row = next((p for p in positions if p.symbol == self._settings.symbol), None)
+        broker_qty = int(pos_row.quantity) if pos_row is not None else 0
+        self._reconcile(pos_row, broker_qty)
+        if st.get("reconcile_required"):
+            self._persist()
+            return {"action": "reconcile_required", "broker_qty": broker_qty, "ledger_qty": int(self._ledger.qty)}
+
+        bar = closed[-1]
+        last_close = Decimal(str(bar.close))
+        bar_open = Decimal(str(bar.open))
+        bar_high = Decimal(str(bar.high))
+        bar_low = Decimal(str(bar.low))
         control = self._control.read() if self._control is not None else ControlState()
 
-        if qty != 0 and (control.emergency_close or control.state == "STOP"):
-            side_c = "LONG" if qty > 0 else "SHORT"
-            await self._close_position(side_c, qty)
-            st["stop"] = None
-            st["adds_done"] = 0
-            st["target_qty"] = 0
-            st["opened_at"] = None
-            st["last_exit"] = now.isoformat()
-            self._save_state()
-            return {"action": "emergency_exit", "side": side_c, "qty": abs(int(qty)),
-                    "price": str(last_close),
-                    "reason": "emergency_close" if control.emergency_close else "stop_state"}
-        if qty == 0 and (control.state in ("PAUSE", "STOP") or control.emergency_close):
-            self._save_state()
+        equity = self._ledger.equity(last_close)
+        self._store.add_equity(now, equity, "paper_loop")
+        self._refresh_anchors(now, equity)
+        emergency = control.emergency_close or self._kill.tripped
+        risk_state = self._risk.evaluate(equity=equity, peak=Decimal(str(st["peak_equity"])),
+                                         day_start=Decimal(str(st["day_start_equity"])),
+                                         week_start=Decimal(str(st["week_start_equity"])), emergency=emergency)
+        qty = int(self._ledger.qty)
+
+        if qty != 0 and (control.emergency_close or control.state == "STOP" or self._kill.tripped):
+            side = "LONG" if qty > 0 else "SHORT"
+            reason = "emergency_close" if control.emergency_close else "stop_state"
+            dec = Decision(Action.EXIT, side=side, qty=abs(qty), reason=reason)
+            fill = await self._execute(dec, None, now)
+            self._reset_position(now)
+            self._persist()
+            return {"action": "emergency_exit", "side": side, "qty": abs(qty), "price": str(fill.price),
+                    "reason": reason}
+        if qty == 0 and (control.state in ("PAUSE", "STOP") or control.emergency_close or self._kill.tripped):
+            self._persist()
             return {"action": "paused", "control": control.state}
 
         if qty != 0:
             side = "LONG" if qty > 0 else "SHORT"
-            raw_stop = st.get("stop")
-            atr_floor = snap.atr if snap.atr > 0 else Decimal("0.01")
-            if isinstance(raw_stop, dict):
-                stop_state = _stop_from_dict(raw_stop)
-            else:
-                stop_state = initial_stop(side=side, entry_price=last_close, atr=atr_floor,
-                                          atr_mult=self._cfg.risk.stop_loss_atr)
-            bar = closed[-1]
-            bar_open = Decimal(str(bar.open))
-            bar_low = Decimal(str(bar.low))
-            bar_high = Decimal(str(bar.high))
-            hit = (side == "LONG" and bar_low <= stop_state.stop_price) or (
-                side == "SHORT" and bar_high >= stop_state.stop_price)
+            st["side"] = side
+            stop = self._current_stop(side=side, price=last_close, atr=snap.atr)
+
+            # 1) protective stop inside the bar: fill at the stop, or at the open on a gap
+            hit = bar_low <= stop if side == "LONG" else bar_high >= stop
             if hit:
-                # stop order fill: at the stop price; if the bar opened beyond the stop -> gap fill at open
-                if side == "LONG":
-                    exit_px = bar_open if bar_open <= stop_state.stop_price else stop_state.stop_price
-                else:
-                    exit_px = bar_open if bar_open >= stop_state.stop_price else stop_state.stop_price
-                await self._close_position(side, qty, price=exit_px)
-                st["stop"] = None
-                st["last_exit"] = now.isoformat()
-                st["adds_done"] = 0
-                st["target_qty"] = 0
-                st["opened_at"] = None
-                self._save_state()
-                return {"action": "exit_stop", "side": side, "price": str(exit_px), "qty": abs(int(qty))}
+                gap = (bar_open <= stop) if side == "LONG" else (bar_open >= stop)
+                px = bar_open if gap else stop
+                dec = self._engine.exit_on_stop(side=side, price=px, stop=stop, qty=abs(qty))
+                if dec.action is Action.EXIT:
+                    fill = await self._execute(dec, px, now)
+                    self._reset_position(now)
+                    self._persist()
+                    return {"action": "exit_stop", "side": side, "price": str(fill.price), "qty": abs(qty),
+                            "reason": "gap" if gap else "stop"}
 
-            # --- выход по противоположному подтверждению M15
-            m15_pair: tuple[float, float] | None
-            if self._settings.entry_timeframe.upper() == "M15":
-                m15_pair = (snap.long_score, snap.short_score)
-            else:
-                m15_pair = await self._m15_scores(now)
+            # trailing from the completed bar extreme, BEFORE the bar's decisions (same order as run_backtest)
+            stop = self._engine.trail_stop(side=side, stop=stop, high=bar_high, low=bar_low, atr=snap.atr)
+            st["stop"] = str(stop)
+
+            # 2) opposite M15 confirmation
             if m15_pair is not None and self._settings.exit_on_opposite_m15:
-                opposite = "SHORT" if side == "LONG" else "LONG"
                 opp_score = m15_pair[1] if side == "LONG" else m15_pair[0]
-                if opposite_confirmation(side, opposite, opp_score,
-                                         float(self._cfg.scaling.confirmation_score)):
-                    await self._close_position(side, qty)
-                    st["stop"] = None
-                    st["last_exit"] = now.isoformat()
-                    st["adds_done"] = 0
-                    st["target_qty"] = 0
-                    st["opened_at"] = None
-                    self._save_state()
-                    return {"action": "exit_opposite", "side": side, "qty": abs(int(qty)),
+                if opp_score >= float(self._cfg.scaling.confirmation_score):
+                    dec = Decision(Action.EXIT, side=side, qty=abs(qty), reason="opposite")
+                    fill = await self._execute(dec, None, now)
+                    self._reset_position(now)
+                    self._persist()
+                    return {"action": "exit_opposite", "side": side, "qty": abs(qty), "price": str(fill.price),
                             "score_m15": round(opp_score, 1)}
-            # --- dobор: цена в плюсе > 0.25% -> вторая часть и стоп в безубыток
-            pos_row = next((p for p in positions if p.symbol == self._settings.symbol), None)
-            avg_entry = pos_row.avg_price if pos_row is not None and pos_row.avg_price > 0 else last_close
-            if side == "LONG":
-                profit_pct = float((last_close - avg_entry) / avg_entry * Decimal("100"))
-            else:
-                profit_pct = float((avg_entry - last_close) / avg_entry * Decimal("100"))
-            adds_done = int(st.get("adds_done", 0))
-            add_qty = int(st.get("target_qty", 0)) - abs(int(qty))
-            m15_score: float | None = None
-            if adds_done < self._cfg.scaling.max_initial_adds and add_qty > 0 and m15_pair is not None:
+
+            # 3) add: the remaining half once price is in profit and M15 confirms
+            if self._psm.state is PositionState.POSITION_50 and m15_pair is not None:
                 m15_score = m15_pair[0] if side == "LONG" else m15_pair[1]
-            minutes_since = 0.0
-            opened_at = st.get("opened_at")
-            if opened_at:
-                try:
-                    minutes_since = max((now - datetime.fromisoformat(str(opened_at))).total_seconds() / 60.0, 0.0)
-                except ValueError:
-                    minutes_since = 0.0
-            timeout_min = self._settings.add_confirm_timeout_min or 10**6
-            max_dist = (self._settings.add_max_distance_atr if self._settings.add_max_distance_atr is not None
-                        else 1e9)
-            distance_atr = float(abs(last_close - avg_entry) / snap.atr) if snap.atr > 0 else 1e9
-            add_decision = evaluate_add(
-                entry_side=side, first_side=side, score_m15=m15_score,
-                pnl_after_costs=profit_pct - 0.05, minutes_since_entry=minutes_since,
-                distance_atr=distance_atr, adds_done=adds_done,
-                confirmation_score=float(self._cfg.scaling.confirmation_score),
-                timeout_min=timeout_min, max_add_distance_atr=max_dist,
-                max_initial_adds=self._cfg.scaling.max_initial_adds,
-                profit_pct=profit_pct, min_profit_pct=self._settings.add_min_profit_pct,
-            )
-            if add_decision.allowed and add_qty > 0:
-                add_order = await self._broker.place_order(OrderRequest(
-                    client_order_id=f"add-{uuid.uuid4().hex}", symbol=self._settings.symbol,
-                    side=Side.BUY if side == "LONG" else Side.SELL, order_type=OrderType.MARKET,
-                    quantity=add_qty))
-                add_fills = self._store.fills_for_order(add_order.order_id)
-                fill_px = add_fills[-1].price if add_fills else last_close
-                total_qty = Decimal(abs(int(qty)) + add_qty)
-                avg_new = (avg_entry * abs(qty) + fill_px * Decimal(add_qty)) / total_qty
-                be_price = breakeven_stop(side=side, avg_entry=avg_new,
-                                          commission_rate=DEFAULT_COMMISSION_RATE)
-                new_stop = max(stop_state.stop_price, be_price) if side == "LONG" else min(
-                    stop_state.stop_price, be_price)
-                stop_state = StopState(side, avg_new, new_stop, stop_state.atr_at_entry,
-                                       stop_state.extreme_price)
-                st["stop"] = _stop_to_dict(stop_state)
-                st["adds_done"] = adds_done + 1
-                self._save_state()
-                return {"action": "added", "side": side, "qty": add_qty, "price": str(fill_px),
-                        "avg": str(round(avg_new, 4)), "stop": str(new_stop),
-                        "profit_pct": round(profit_pct, 3)}
+                avg = self._ledger.avg_price
+                profit = ((last_close - avg) / avg * Decimal("100")) if side == "LONG" else (
+                    (avg - last_close) / avg * Decimal("100"))
+                minutes_since = self._minutes_since_open(now)
+                distance_atr = (float(abs(last_close - avg) / snap.atr) if snap.atr > 0 else None)
+                dec = self._engine.add(side=side, profit_pct=float(profit), m15_score=m15_score,
+                                       adds_done=self._psm.adds_done, target=self._psm.target_qty,
+                                       current_qty=abs(qty), minutes_since_entry=minutes_since,
+                                       distance_atr=distance_atr)
+                if dec.action is Action.ADD:
+                    fill = await self._execute(dec, None, now)
+                    be = self._engine.stop_after_add(side=side, avg_price=self._ledger.avg_price)
+                    stop = max(stop, be) if side == "LONG" else min(stop, be)
+                    st["stop"] = str(stop)
+                    self._persist()
+                    return {"action": "added", "side": side, "qty": dec.qty, "price": str(fill.price),
+                            "avg": str(round(self._ledger.avg_price, 4)), "stop": str(stop),
+                            "profit_pct": round(float(profit), 3)}
 
-            if snap.atr > 0:
-                stop_state = trailing_stop(stop_state, last_close, snap.atr, self._cfg.risk.trailing_stop_atr)
-            st["stop"] = _stop_to_dict(stop_state)
-            self._save_state()
-            return {"action": "hold", "side": side, "qty": int(qty), "stop": str(stop_state.stop_price),
-                    "equity": str(equity)}
+            st["stop"] = str(stop)
+            self._persist()
+            return {"action": "hold", "side": side, "qty": abs(qty), "stop": str(stop), "equity": str(equity),
+                    "risk_state": risk_state.value}
 
-        allowed = self._risk.check_limits(risk_state)
-        if not allowed.allowed:
-            self._save_state()
-            return {"action": "blocked", "reason": allowed.reason}
-        if self._in_cooldown(now):
-            self._save_state()
-            return {"action": "cooldown"}
+        # --- flat: risk gates -> cooldown -> entry
+        if risk_state is not RiskState.NORMAL:
+            self._persist()
+            return {"action": "blocked", "reason": f"risk_state={risk_state.value}"}
+        since_exit = self._minutes_since_exit(now)
 
-        entry_score = float(self._cfg.scaling.entry_score)
-        long_ok = snap.long_score >= entry_score and self._cfg.trading.allow_long and control.allow_long
-        short_ok = snap.short_score >= entry_score and self._cfg.trading.allow_short and control.allow_short
-        if not (long_ok or short_ok):
-            self._save_state()
+        long_score = snap.long_score if (self._cfg.trading.allow_long and control.allow_long) else -1.0
+        short_score = snap.short_score if (self._cfg.trading.allow_short and control.allow_short) else -1.0
+        dec = self._engine.entry(long_score=long_score, short_score=short_score, price=last_close,
+                                 atr=snap.atr, equity=equity, free_margin=self._ledger.free_margin(last_close),
+                                 minutes_since_exit=since_exit)
+        if dec.action is not Action.ENTER:
+            self._persist()
+            if dec.reason == "cooldown":
+                return {"action": "cooldown"}
+            if snap.atr <= 0:
+                return {"action": "no_atr"}
+            if dec.reason == "target<2":
+                return {"action": "size_too_small"}
             return {"action": "no_signal", "long": round(snap.long_score, 1), "short": round(snap.short_score, 1)}
-        side = "LONG" if (long_ok and snap.long_score >= snap.short_score) else "SHORT"
-        if snap.atr <= 0:
-            self._save_state()
-            return {"action": "no_atr"}
-        instrument = await self._broker.get_instrument(self._settings.symbol)
-        preview = initial_stop(side=side, entry_price=last_close, atr=snap.atr,
-                               atr_mult=self._cfg.risk.stop_loss_atr)
-        # size the FULL target at max_trade_risk_pct (1%); the first half therefore carries ~0.5%
-        sizing = self._risk.size_position(state=risk_state, stop_distance=stop_distance(preview),
-                                          point_value=instrument.point_value, first_entry=False,
-                                          max_quantity=self._settings.max_quantity,
-                                          free_margin=risk_state.equity,
-                                          go_per_contract=instrument.initial_margin_buy)
-        if sizing.quantity <= 0:
-            self._save_state()
-            return {"action": "no_size", "reason": sizing.capped_by or "zero"}
-        plan = plan_scaled_entry(sizing.quantity, self._cfg.scaling.first_entry_pct,
-                                 self._cfg.scaling.second_entry_pct)
-        if plan.skipped:
-            self._save_state()
-            return {"action": "size_too_small", "target": sizing.quantity}
-        order = await self._broker.place_order(OrderRequest(
-            client_order_id=f"entry-{uuid.uuid4().hex}", symbol=self._settings.symbol,
-            side=Side.BUY if side == "LONG" else Side.SELL, order_type=OrderType.MARKET,
-            quantity=plan.first))
-        fills = self._store.fills_for_order(order.order_id)
-        entry_price = fills[-1].price if fills else last_close
-        stop_state = initial_stop(side=side, entry_price=entry_price, atr=snap.atr,
-                                  atr_mult=self._cfg.risk.stop_loss_atr)
-        st["stop"] = _stop_to_dict(stop_state)
-        st["target_qty"] = plan.target
-        st["adds_done"] = 0
+        fill = await self._execute(dec, None, now)
+        st["stop"] = str(dec.stop_price)
         st["opened_at"] = now.isoformat()
-        self._save_state()
-        return {"action": "opened", "side": side, "qty": plan.first, "target": plan.target,
-                "entry": str(entry_price), "stop": str(stop_state.stop_price), "atr": str(snap.atr)}
+        st["side"] = dec.side
+        self._persist()
+        return {"action": "opened", "side": dec.side, "qty": dec.qty, "target": dec.target_qty,
+                "entry": str(fill.price), "stop": str(dec.stop_price), "atr": str(snap.atr)}
 
     async def _m15_snapshot(self, now: datetime) -> SignalSnapshot | None:
         """M15 scores + M15 ATR from closed M15 candles (used when entry_timeframe == "M15")."""
@@ -428,25 +558,6 @@ class PaperLoop:
             return None
         df15 = candles_to_frame(closed[-self._settings.m15_bars_window:])
         return self._m15_score_fn(df15)
-
-    async def _m15_score(self, now: datetime, side: str) -> float | None:
-        """Latest M15 confirmation score for `side`; None if not enough closed M15 bars."""
-        start = now - timedelta(minutes=15 * self._settings.m15_bars_window + 240)
-        candles = await self._broker.get_candles(self._settings.symbol, Timeframe.M15, start, now)
-        closed = sorted((c for c in candles if c.is_complete), key=lambda c: c.open_time)
-        if len(closed) < self._settings.m15_min_bars:
-            return None
-        df15 = candles_to_frame(closed[-self._settings.m15_bars_window:])
-        long_score, short_score = self._m15_score_fn(df15)
-        return long_score if side == "LONG" else short_score
-
-    async def _close_position(self, side: str, qty: Decimal, price: Decimal | None = None) -> None:
-        if price is not None:
-            self._broker.set_price(self._settings.symbol, price)
-        await self._broker.place_order(OrderRequest(
-            client_order_id=f"exit-{uuid.uuid4().hex}", symbol=self._settings.symbol,
-            side=Side.SELL if side == "LONG" else Side.BUY, order_type=OrderType.MARKET,
-            quantity=abs(int(qty))))
 
     async def run_forever(self, *, iterations: int | None = None, sleep_seconds: float = 30.0) -> None:
         i = 0

@@ -1,0 +1,128 @@
+{
+  "bars": 1441,
+  "period": [
+    "2026-12-21 07:00:00+00:00",
+    "2026-12-29 07:25:00+00:00"
+  ],
+  "config": {
+    "entry_score": 65.0,
+    "exit_score": 75.0,
+    "confirm_score": 75.0,
+    "risk_pct": 1.0,
+    "max_quantity": 20,
+    "stop_atr": 1.5,
+    "trail_atr": 2.0,
+    "commission_rate": "0.00025",
+    "slippage_ticks": 0,
+    "cooldown_minutes": 60.0
+  },
+  "backtest": {
+    "fills": 133,
+    "trades": 59,
+    "adds": 16,
+    "fees": "8043.64",
+    "fees_including_end_of_data_close": "8151.39",
+    "final_equity": "393228.23922077427171500",
+    "halted": false,
+    "financials": {
+      "qty": "-20",
+      "avg": "2156.75",
+      "realized": "1029.62922077427171500",
+      "unrealized": "350.00",
+      "fees": "8043.64",
+      "funding": "0",
+      "cash": "392985.98922077427171500",
+      "equity": "393335.98922077427171500",
+      "used_margin": "0",
+      "free_margin": "393335.98922077427171500",
+      "psm": "POSITION_100"
+    }
+  },
+  "paper": {
+    "fills": 133,
+    "adds": 16,
+    "fees": "8043.64",
+    "realized": "1029.62922077427171500",
+    "psm": "POSITION_100",
+    "financials": {
+      "qty": "-20",
+      "avg": "2156.75",
+      "realized": "1029.62922077427171500",
+      "unrealized": "350.00",
+      "fees": "8043.64",
+      "funding": "0",
+      "cash": "392985.98922077427171500",
+      "equity": "393335.98922077427171500",
+      "used_margin": "0",
+      "free_margin": "393335.98922077427171500",
+      "psm": "POSITION_100"
+    }
+  },
+  "parity": {
+    "fills_identical": true,
+    "fees_per_fill_identical": true,
+    "cumulative_fees_identical": true,
+    "cumulative_fees_last": "8043.64",
+    "financial_identical": true,
+    "financial_mismatch": {},
+    "timing_audit": {
+      "fills_with_shift": 58,
+      "shift_minutes": 5,
+      "all_shifted_are_exits": true,
+      "prices_identical_for_shifted": true,
+      "backtest_fill_time": "execution bar open_time (stop level is checked against that bar's low/high)",
+      "paper_fill_time": "bar close time (the loop only sees the closed bar; stop level is the same, set before the bar)",
+      "max_abs_price_diff_shifted": "0.000000"
+    },
+    "ts_equal": 75,
+    "ts_shifted_by_bar_close": 58,
+    "state_checks": 75,
+    "state_mismatches": 0,
+    "exit_reasons_identical": true,
+    "final_state_identical": true,
+    "backtest_end_of_data_close_fill": "FillEvent(ts=datetime.datetime(2026, 12, 29, 7, 25, tzinfo=datetime.timezone.utc), side='SHORT', action=<Action.EXIT: 'EXIT'>, qty=20, price=Decimal('2155.0'), fee=Decimal('107.75'), kind='FULL', fill_id='2026-12-29T07:25:00+00:00|EXIT|SHORT|20|2155.0')",
+    "fills_compared": 133,
+    "samples": [
+      {
+        "fill": "ENTER",
+        "ok": "True",
+        "paper": "{\"psm\": \"POSITION_50\", \"qty\": \"-10\", \"stop\": \"2172.1235372158012730\", \"realized\": \"0\", \"fees\": \"54.20\"}",
+        "backtest": "{\"psm\": \"POSITION_50\", \"qty\": \"-10\", \"stop\": \"2172.1235372158012730\", \"realized\": \"0\", \"fees\": \"54.20\"}"
+      },
+      {
+        "fill": "ADD",
+        "ok": "True",
+        "paper": "{\"psm\": \"POSITION_100\", \"qty\": \"-20\", \"stop\": \"2163.417750\", \"realized\": \"0\", \"fees\": \"108.22\"}",
+        "backtest": "{\"psm\": \"POSITION_100\", \"qty\": \"-20\", \"stop\": \"2163.417750\", \"realized\": \"0\", \"fees\": \"108.22\"}"
+      },
+      {
+        "fill": "ENTER",
+        "ok": "True",
+        "paper": "{\"psm\": \"POSITION_50\", \"qty\": \"-10\", \"stop\": \"2155.2634411820555030\", \"realized\": \"216.450000\", \"fees\": \"270.14\"}",
+        "backtest": "{\"psm\": \"POSITION_50\", \"qty\": \"-10\", \"stop\": \"2155.2634411820555030\", \"realized\": \"216.450000\", \"fees\": \"270.14\"}"
+      },
+      {
+        "fill": "ADD",
+        "ok": "True",
+        "paper": "{\"psm\": \"POSITION_100\", \"qty\": \"-20\", \"stop\": \"2144.6771250\", \"realized\": \"216.450000\", \"fees\": \"323.68\"}",
+        "backtest": "{\"psm\": \"POSITION_100\", \"qty\": \"-20\", \"stop\": \"2144.6771250\", \"realized\": \"216.450000\", \"fees\": \"323.68\"}"
+      },
+      {
+        "fill": "ENTER",
+        "ok": "True",
+        "paper": "{\"psm\": \"POSITION_50\", \"qty\": \"-10\", \"stop\": \"2149.650233777545670\", \"realized\": \"431.0250000\", \"fees\": \"484.55\"}",
+        "backtest": "{\"psm\": \"POSITION_50\", \"qty\": \"-10\", \"stop\": \"2149.650233777545670\", \"realized\": \"431.0250000\", \"fees\": \"484.55\"}"
+      }
+    ]
+  },
+  "paper_reports": {
+    "actions": {
+      "opened": 59,
+      "hold": 534,
+      "added": 16,
+      "exit_stop": 58,
+      "cooldown": 588,
+      "no_signal": 186
+    }
+  }
+}

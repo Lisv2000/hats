@@ -8,6 +8,7 @@ Rules:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -83,6 +84,9 @@ class CoreConfig:
     confirmation_score: float = 75.0
     add_min_profit_pct: float = 0.25
     max_adds: int = 1
+    cooldown_minutes: float = 0.0
+    add_confirm_timeout_min: float | None = None  # None -> gate disabled
+    add_max_distance_atr: float | None = None  # None -> gate disabled
 
 
 @dataclass
@@ -140,6 +144,32 @@ class PortfolioLedger:
     def free_margin(self, price: Decimal) -> Decimal:
         return self.equity(price) - self.used_margin()
 
+    def financials(self, price: Decimal) -> dict[str, str]:
+        """Full money snapshot at `price`: realized/unrealized/fees/funding/cash/equity/margins."""
+        unreal = self.unrealized(price)
+        cash = self.starting_equity + self.realized - self.fees - self.funding
+        eq = cash + unreal
+        used = self.used_margin()
+        return {"qty": str(self.qty), "avg_price": str(self.avg_price), "realized": str(self.realized),
+                "unrealized": str(unreal), "fees": str(self.fees), "funding": str(self.funding),
+                "cash": str(cash), "equity": str(eq), "used_margin": str(used),
+                "free_margin": str(eq - used)}
+
+    def to_dict(self) -> dict[str, object]:
+        return {"qty": self.qty, "avg_price": str(self.avg_price), "realized": str(self.realized),
+                "fees": str(self.fees), "funding": str(self.funding),
+                "starting_equity": str(self.starting_equity), "processed": sorted(self.processed)[-200:]}
+
+    def restore(self, data: Mapping[str, object]) -> None:
+        self.qty = int(str(data.get("qty", 0)))
+        self.avg_price = Decimal(str(data.get("avg_price", "0")))
+        self.realized = Decimal(str(data.get("realized", "0")))
+        self.fees = Decimal(str(data.get("fees", "0")))
+        self.funding = Decimal(str(data.get("funding", "0")))
+        self.starting_equity = Decimal(str(data.get("starting_equity", self.starting_equity)))
+        raw = data.get("processed", [])
+        self.processed = {str(x) for x in raw} if isinstance(raw, list) else set()
+
     def add_funding(self, amount: Decimal) -> None:
         self.funding += amount
 
@@ -151,6 +181,7 @@ class PositionStateMachine:
     filled_qty: int = 0
     resume_state: PositionState = PositionState.FLAT
     adds_done: int = 0
+    target_qty: int = 0
 
     _PENDING = {Action.ENTER: PositionState.ENTRY_PENDING, Action.ADD: PositionState.ADD_PENDING,
                 Action.EXIT: PositionState.EXIT_PENDING}
@@ -174,6 +205,7 @@ class PositionStateMachine:
         if fill.action is Action.ENTER:
             if ledger.qty != 0 and self.filled_qty >= (self.pending.qty if self.pending else fill.qty):
                 self.state = PositionState.POSITION_50
+                self.target_qty = self.pending.target_qty if self.pending else fill.qty * 2
                 self.pending = None
         elif fill.action is Action.ADD:
             if self.filled_qty >= (self.pending.qty if self.pending else fill.qty):
@@ -183,8 +215,21 @@ class PositionStateMachine:
         elif fill.action is Action.EXIT and ledger.qty == 0:
             self.state = PositionState.FLAT
             self.adds_done = 0
+            self.target_qty = 0
             self.pending = None
         return self.state
+
+    def to_dict(self) -> dict[str, object]:
+        return {"state": self.state.value, "adds_done": self.adds_done, "target_qty": self.target_qty,
+                "filled_qty": self.filled_qty, "resume_state": self.resume_state.value}
+
+    def restore(self, data: Mapping[str, object]) -> None:
+        self.state = PositionState(str(data.get("state", PositionState.FLAT.value)))
+        self.adds_done = int(str(data.get("adds_done", 0)))
+        self.target_qty = int(str(data.get("target_qty", 0)))
+        self.filled_qty = int(str(data.get("filled_qty", 0)))
+        self.resume_state = PositionState(str(data.get("resume_state", PositionState.FLAT.value)))
+        self.pending = None
 
 
 @dataclass
@@ -209,6 +254,13 @@ class RiskStateMachine:
         else:
             self.state = RiskState.NORMAL
         return self.state
+
+    def to_dict(self) -> dict[str, object]:
+        return {"state": self.state.value, "max_dd_pct": self.max_dd_pct, "max_day_pct": self.max_day_pct,
+                "max_week_pct": self.max_week_pct}
+
+    def restore(self, data: Mapping[str, object]) -> None:
+        self.state = RiskState(str(data.get("state", RiskState.NORMAL.value)))
 
     def allows_new_risk(self) -> bool:
         return self.state is RiskState.NORMAL
@@ -237,7 +289,11 @@ class TradeDecisionEngine:
         return max(qty, 0)
 
     def entry(self, *, long_score: float, short_score: float, price: Decimal, atr: Decimal,
-              equity: Decimal, free_margin: Decimal) -> Decision:
+              equity: Decimal, free_margin: Decimal,
+              minutes_since_exit: float | None = None) -> Decision:
+        if (self.cfg.cooldown_minutes > 0 and minutes_since_exit is not None
+                and minutes_since_exit < self.cfg.cooldown_minutes):
+            return Decision(Action.HOLD, reason="cooldown")
         side = ""
         if long_score >= self.cfg.entry_score and (short_score < self.cfg.entry_score or long_score >= short_score):
             side = "LONG"
@@ -250,13 +306,35 @@ class TradeDecisionEngine:
         if target < 2:
             return Decision(Action.HOLD, reason="target<2")
         first = target // 2
-        stop = price - stop_dist if side == "LONG" else price + stop_dist
+        stop = self.initial_stop(side=side, price=price, atr=atr)
         return Decision(Action.ENTER, side=side, qty=first, reason="signal", stop_price=stop, target_qty=target)
 
+    def initial_stop(self, *, side: str, price: Decimal, atr: Decimal) -> Decimal:
+        dist = atr * Decimal(str(self.cfg.stop_atr))
+        return price - dist if side == "LONG" else price + dist
+
+    def trail_stop(self, *, side: str, stop: Decimal, high: Decimal, low: Decimal, atr: Decimal) -> Decimal:
+        """ATR trailing from the completed bar extreme; never widens the stop."""
+        if atr <= 0:
+            return stop
+        band = atr * Decimal(str(self.cfg.trail_atr))
+        if side == "LONG":
+            cand = high - band
+            return cand if cand > stop else stop
+        cand = low + band
+        return cand if cand < stop else stop
+
     def add(self, *, side: str, profit_pct: float, m15_score: float, adds_done: int, target: int,
-            current_qty: int) -> Decision:
+            current_qty: int, minutes_since_entry: float | None = None,
+            distance_atr: float | None = None) -> Decision:
         if adds_done >= self.cfg.max_adds:
             return Decision(Action.HOLD, reason="max_adds")
+        if (self.cfg.add_confirm_timeout_min is not None and minutes_since_entry is not None
+                and minutes_since_entry > self.cfg.add_confirm_timeout_min):
+            return Decision(Action.HOLD, reason="add_timeout")
+        if (self.cfg.add_max_distance_atr is not None and distance_atr is not None
+                and distance_atr > self.cfg.add_max_distance_atr):
+            return Decision(Action.HOLD, reason="add_distance")
         if profit_pct <= self.cfg.add_min_profit_pct:
             return Decision(Action.HOLD, reason="profit<min")
         if m15_score < self.cfg.confirmation_score:
@@ -317,7 +395,6 @@ class PaperFillAdapter(HistoricalFillAdapter):
         self.tick = tick
 
     def fill(self, decision: Decision, bar: Bar, ts: datetime) -> FillEvent:
-        slip = self.tick * self.slippage_ticks
-        price = bar.open + slip if decision.side == "LONG" else bar.open - slip
+        price = bar.open + self._slip(decision)
         return FillEvent(ts, decision.side, decision.action, decision.qty, price, self.fee(price, decision.qty),
                          "FULL", f"{ts.isoformat()}|{decision.action.value}|{decision.side}|{decision.qty}|{price}")

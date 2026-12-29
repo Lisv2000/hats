@@ -186,6 +186,15 @@
 - 173 passed, ruff clean, mypy clean (102 файла).
 - Остаётся: PaperLoop на ядро не переведён.
 
+## Phase 6A.2 / 6A.2.1 — PaperLoop на ядре + финансовая parity (PASS, 0.16.2)
+- PaperLoop использует TradeDecisionEngine/PortfolioLedger/PositionStateMachine/RiskStateMachine/PaperFillAdapter.
+- Golden Replay: 133/133 филов идентичны, комиссии per-fill и накопленно 8043.64 у обоих, financial_identical = true.
+- 58 стоп-выходов: сдвиг метки времени на бар (цены идентичны), lookahead отсутствует.
+- Первопричина расхождения 107.75 ₽: сумма Trade.fees включала end_of_data-фил (134-й) — исправлено в отчётности.
+- Гейты add_confirm_timeout_min / add_max_distance_atr реализованы в ядре; при None поведение прежнее.
+- 194 passed, ruff clean, mypy clean (103).
+- Phase 6A.2 принята; следующий шаг — Phase 6A.3.
+
 ## Ограничения
 - LIVE не включался, реальные заявки не отправлялись.
 - Стриминг котировок в REST недоступен (gRPC) — на этапах 2–8 PAPER работает на polling.
