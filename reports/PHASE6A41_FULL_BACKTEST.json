@@ -23,11 +23,11 @@
   "return_pct": -4.823,
   "max_drawdown_pct": -5.016,
   "profit_factor": 0.136,
-  "sharpe": -1.49,
-  "sortino": -0.4,
+  "sharpe": -1.47,
+  "sortino": -0.36,
   "trades": 111,
   "adds": 4,
-  "entries": 107,
+  "entries": 111,
   "winning_trades": 14,
   "losing_trades": 97,
   "avg_win": 217.44,
@@ -36,14 +36,33 @@
   "fees_total": 12651.77,
   "fills": 226,
   "exits_by_reason": {
-    "stop": 111
+    "breakeven": 111
   },
   "overnight_carries": 5,
   "final_risk_state": "RESTRICTED",
   "risk_state_bars": {
-    "NORMAL": 1167,
+    "NORMAL": 1052,
     "RESTRICTED": 113791
   },
   "restriction_hits": {},
-  "halted": false
+  "halted": false,
+  "first_restricted_end_bar": {
+    "ts": "2024-01-05T15:20:00+00:00",
+    "event_ts": "2024-01-05T15:25:00+00:00",
+    "risk": "RESTRICTED",
+    "lifetime_dd": "5.016029",
+    "epoch_dd": "5.016029",
+    "daily_loss": "0.576922",
+    "weekly_loss": "1.601919",
+    "recovery_attempts": "0",
+    "recovery_loss": "0.0",
+    "restrictions": "",
+    "multiplier": "0.0",
+    "qty": "0"
+  },
+  "reconciliation": {
+    "final_equity_minus_start_minus_pnl": 0.0,
+    "fees_field_minus_fill_fees": 0.0,
+    "equity_curve_end_minus_final_equity": 0.0
+  }
 }

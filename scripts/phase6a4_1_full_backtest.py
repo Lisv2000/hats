@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
+from zoneinfo import ZoneInfo
 from collections import Counter
 from decimal import Decimal
 from pathlib import Path
@@ -76,8 +77,9 @@ def main() -> int:
 
     trades = list(res.trades)
     eq = res.equity_curve if isinstance(res.equity_curve, pd.Series) else pd.Series(res.equity_curve)
-    eq = pd.Series(np.asarray(eq, dtype=float), index=df.index[:len(eq)])
-    final = float(eq.iloc[-1])
+    if not isinstance(res.equity_curve, pd.Series):  # keep original timestamps when present
+        eq = pd.Series(np.asarray(eq, dtype=float), index=df.index[:len(eq)])
+    final = float(res.final_equity)
     net = final - CAPITAL
     peak = eq.cummax()
     dd = float(((eq - peak) / peak).min() * 100)
@@ -91,10 +93,25 @@ def main() -> int:
     wins = [p for p in pnls if p > 0]
     loss = [p for p in pnls if p <= 0]
     pf = float(sum(wins) / -sum(loss)) if loss and sum(wins) > 0 else 0.0
-    reasons = Counter(t.reason for t in trades)
-    overnight = sum(1 for t in trades
-                    if t.entry_time.astimezone().date() != t.exit_time.astimezone().date())
-    risk_states = Counter(e.get("risk") for e in res.state_log) if res.state_log else Counter()
+    def _cls(t) -> str:
+        r = str(t.reason)
+        if r == "stop":
+            return "breakeven" if abs(float(t.exit_price) - float(t.entry_price)) < 0.01 * float(t.entry_price) else "stop"
+        if r == "opposite":
+            return "opposite"
+        if r in ("end_of_data", "time"):
+            return "end_of_data"
+        return r
+    reasons = Counter(_cls(t) for t in trades)
+    msk = lambda x: x.astimezone(ZoneInfo("Europe/Moscow")).date()  # noqa: E731
+    overnight = sum(1 for t in trades if msk(t.entry_time) != msk(t.exit_time))
+    end_bars = [e for e in (res.state_log or []) if e.get("phase") == "end_bar"]
+    risk_states = Counter(e.get("risk") for e in end_bars)
+    first_restr = next((e for e in end_bars if e.get("risk") == "RESTRICTED"), None)
+    if first_restr is not None:
+        first_restr = {k: first_restr.get(k) for k in
+                       ("ts", "event_ts", "risk", "lifetime_dd", "epoch_dd", "daily_loss", "weekly_loss",
+                        "recovery_attempts", "recovery_loss", "restrictions", "multiplier", "qty")}
     restrictions = Counter()
     for e in (res.state_log or []):
         for code in str(e.get("restrictions", "")).replace("[", "").replace("]", "").replace("'", "").split(", "):
@@ -112,7 +129,7 @@ def main() -> int:
         "return_pct": round(net / CAPITAL * 100, 3), "max_drawdown_pct": round(dd, 3),
         "profit_factor": round(pf, 3), "sharpe": round(sharpe, 2), "sortino": round(sortino, 2),
         "trades": len(trades), "adds": int(getattr(res, "adds", 0)),
-        "entries": len(trades) - int(getattr(res, "adds", 0)),
+        "entries": sum(1 for f in res.fills if str(getattr(f.action, "name", f.action)) == "ENTER"),
         "winning_trades": len(wins), "losing_trades": len(loss),
         "avg_win": round(sum(wins) / len(wins), 2) if wins else 0.0,
         "avg_loss": round(sum(loss) / len(loss), 2) if loss else 0.0,
@@ -123,6 +140,14 @@ def main() -> int:
         "final_risk_state": str(getattr(res, "final_risk_state", "")),
         "risk_state_bars": dict(risk_states), "restriction_hits": dict(restrictions),
         "halted": bool(getattr(res, "halted", False)),
+        "first_restricted_end_bar": first_restr,
+    }
+    pnl_sum = sum(pnls) if pnls else 0.0
+    fee_sum = sum(float(f.fee) for f in res.fills)
+    out["reconciliation"] = {
+        "final_equity_minus_start_minus_pnl": round(final - CAPITAL - pnl_sum, 2),
+        "fees_field_minus_fill_fees": round(float(getattr(res, "fees_total", 0.0)) - fee_sum, 2),
+        "equity_curve_end_minus_final_equity": round(float(eq.iloc[-1]) - final, 2),
     }
     (OUT / "PHASE6A41_FULL_BACKTEST.json").write_text(json.dumps(out, ensure_ascii=False, indent=2),
                                                        encoding="utf-8")
