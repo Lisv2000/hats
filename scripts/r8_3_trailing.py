@@ -64,6 +64,8 @@ def run(events, side, conf, o, h, lo, c, n, dates, trail, stop_pct=STOP, trail_m
     reached = added = False
     entry_i = add_i = reached_i = -1
     add_px = mfe = 0.0
+    init_stop = be_px = 0.0
+    qty0 = 0
     for j in range(1, n):
         if not qty and j - 1 in events:
             entry = rnd(o[j] + d * TICK)
@@ -72,6 +74,7 @@ def run(events, side, conf, o, h, lo, c, n, dates, trail, stop_pct=STOP, trail_m
                 continue
             qty = min(QTY_HALF, max(0, math.floor(cash / (GO * BUFFER))) // 2)
             if qty:
+                qty0 = qty
                 avg = entry
                 paid = RATE * entry * PV * qty
                 stop = protective_round(entry * (1 - d * stop_pct), side)
@@ -80,6 +83,8 @@ def run(events, side, conf, o, h, lo, c, n, dates, trail, stop_pct=STOP, trail_m
                 add_i = reached_i = -1
                 add_px = mfe = 0.0
                 peak = entry
+                init_stop = stop
+                be_px = 0.0
         if not qty:
             equity.append(cash)
             continue
@@ -110,15 +115,17 @@ def run(events, side, conf, o, h, lo, c, n, dates, trail, stop_pct=STOP, trail_m
             reason = "stop_after_add" if added else ("be_before_add" if reached else "stop")
         else:
             favorable = h[j] if d == 1 else lo[j]
+            if added and add_px > 0:
+                mfe = max(mfe, d * (favorable - add_px) / add_px * 100)
             if added or (trail_mode == "after_reach" and reached):
                 peak = max(peak, favorable) if d == 1 else min(peak, favorable)
-                mfe = max(mfe, d * (favorable - add_px) / add_px * 100)
             if not reached and d * (favorable - entry) >= entry * TGT:
                 reached, reached_i = True, j
                 # OHLC cannot resolve the sequence of target and new stop.
                 # Activate the new protection next bar, not retroactively.
                 be = breakeven(avg, qty, paid, side)
                 stop = max(stop, be) if d == 1 else min(stop, be)
+                be_px = stop
             if j == n - 1:
                 exit_px = rnd(c[j] - d * TICK)
                 reason = "end_of_partition"
@@ -128,7 +135,8 @@ def run(events, side, conf, o, h, lo, c, n, dates, trail, stop_pct=STOP, trail_m
             net = gross - fees
             cash += net
             trades.append({"entry_i": entry_i, "exit_i": j, "reason": reason,
-                           "qty": qty, "added": added, "reached": reached, "add_i": add_i,
+                           "qty": qty, "qty0": qty0, "added": added, "reached": reached, "add_i": add_i,
+                           "reached_i": reached_i, "be_px": be_px, "init_stop": init_stop,
                            "entry": entry, "add_px": add_px, "exit_px": exit_px,
                            "net": net, "fees": fees, "gross": gross, "mfe": mfe,
                            "gap": gap, "stop": stop})
