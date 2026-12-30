@@ -7,10 +7,7 @@
 """
 from __future__ import annotations
 
-import json
 import sys
-from collections import defaultdict
-from decimal import Decimal
 from pathlib import Path
 
 import numpy as np
@@ -20,7 +17,19 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from hats.indicators import (  # noqa: E402
-    adx, atr, bollinger, choppiness, donchian, ema, kama, macd, momentum, roc, rsi, supertrend, vwap,
+    adx,
+    atr,
+    bollinger,
+    choppiness,
+    donchian,
+    ema,
+    kama,
+    macd,
+    momentum,
+    roc,
+    rsi,
+    supertrend,
+    vwap,
 )
 
 DATA = ROOT / "data" / "candles"
