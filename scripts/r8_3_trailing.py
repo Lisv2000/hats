@@ -52,7 +52,7 @@ def breakeven(avg: float, qty: int, paid: float, side: str) -> float:
     return protective_round(fill + d * TICK, side)
 
 
-def run(events, side, conf, o, h, lo, c, n, dates, trail):
+def run(events, side, conf, o, h, lo, c, n, dates, trail, stop_pct=STOP, trail_mode="after_add"):
     """Independent partition, mark equity every bar; no trading after its boundary."""
     d = 1 if side == "long" else -1
     events = set(events)
@@ -74,7 +74,7 @@ def run(events, side, conf, o, h, lo, c, n, dates, trail):
             if qty:
                 avg = entry
                 paid = RATE * entry * PV * qty
-                stop = protective_round(entry * (1 - d * STOP), side)
+                stop = protective_round(entry * (1 - d * stop_pct), side)
                 reached = added = False
                 entry_i = j
                 add_i = reached_i = -1
@@ -84,7 +84,8 @@ def run(events, side, conf, o, h, lo, c, n, dates, trail):
             equity.append(cash)
             continue
         # All existing protection is live at the open, before any add.
-        if added and trail is not None and j > add_i:
+        trail_on = (added and j > add_i) if trail_mode == "after_add" else (reached and j > reached_i)
+        if trail is not None and trail_on:
             candidate = protective_round(peak * (1 - d * trail), side)
             stop = max(stop, candidate) if d == 1 else min(stop, candidate)
         gap = d * (o[j] - stop) <= 0
@@ -109,7 +110,7 @@ def run(events, side, conf, o, h, lo, c, n, dates, trail):
             reason = "stop_after_add" if added else ("be_before_add" if reached else "stop")
         else:
             favorable = h[j] if d == 1 else lo[j]
-            if added:
+            if added or (trail_mode == "after_reach" and reached):
                 peak = max(peak, favorable) if d == 1 else min(peak, favorable)
                 mfe = max(mfe, d * (favorable - add_px) / add_px * 100)
             if not reached and d * (favorable - entry) >= entry * TGT:
