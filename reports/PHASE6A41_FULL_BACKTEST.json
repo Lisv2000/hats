@@ -1,0 +1,49 @@
+{
+  "period": [
+    "2023-12-25 07:25:00+00:00",
+    "2026-06-30 20:45:00+00:00"
+  ],
+  "bars_m5": 114843,
+  "config": {
+    "entry_score": 65.0,
+    "confirm_score": 75.0,
+    "stop_atr": 1.5,
+    "trail_atr": 2.0,
+    "risk_pct": 1.0,
+    "max_quantity": 40,
+    "commission_rate": "0.00025",
+    "slippage_ticks": 1,
+    "go_per_contract": "20000",
+    "margin_buffer": 1.25,
+    "max_drawdown_pct": 10.0
+  },
+  "capital_start": 400000.0,
+  "capital_end": 380709.62,
+  "net_pnl": -19290.38,
+  "return_pct": -4.823,
+  "max_drawdown_pct": -5.016,
+  "profit_factor": 0.136,
+  "sharpe": -1.49,
+  "sortino": -0.4,
+  "trades": 111,
+  "adds": 4,
+  "entries": 107,
+  "winning_trades": 14,
+  "losing_trades": 97,
+  "avg_win": 217.44,
+  "avg_loss": -230.25,
+  "expectancy": -173.79,
+  "fees_total": 12651.77,
+  "fills": 226,
+  "exits_by_reason": {
+    "stop": 111
+  },
+  "overnight_carries": 5,
+  "final_risk_state": "RESTRICTED",
+  "risk_state_bars": {
+    "NORMAL": 1167,
+    "RESTRICTED": 113791
+  },
+  "restriction_hits": {},
+  "halted": false
+}
